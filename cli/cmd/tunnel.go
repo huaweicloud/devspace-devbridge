@@ -166,6 +166,10 @@ var deleteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		prompt := fmt.Sprintf(i18n.T(i18n.Msg.Tunnel.ConfirmDelete), tunnelID)
+		if err := confirmOrAbort(cmd, "yes", prompt); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeleteTunnel(context.Background(), tunnelID); err != nil {
 			return err
@@ -264,6 +268,8 @@ func init() {
 
 	tokenCmd.Flags().StringVarP(&tunnelScope, "scope", "s", "", i18n.T(i18n.Msg.Tunnel.FlagScope))
 	_ = tokenCmd.MarkFlagRequired("scope")
+
+	deleteCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Tunnel.FlagYes))
 
 	RootCmd.AddCommand(listCmd, createCmd, showCmd, updateCmd, deleteCmd, deleteAllCmd, tokenCmd, setCmd, unsetCmd)
 }
