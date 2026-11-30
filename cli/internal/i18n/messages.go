@@ -125,21 +125,25 @@ type PortMessages struct {
 	InvalidProtocol       Message
 	AddFailed             Message
 	DeleteFailed          Message
+	ConfirmDeletePort     Message
 }
 
 type CommonMessages struct {
-	VersionInfo         Message
-	Days                Message
-	Hours               Message
-	Expired             Message
-	AuthCommands        Message
-	FlagAPIKey          Message
-	FlagVerbose         Message
-	FlagEchoPort        Message
-	FlagInterface       Message
-	FlagPingInterval    Message
-	UpdateLabel         Message
-	UpgradeRequiredHint Message
+	VersionInfo           Message
+	Days                  Message
+	Hours                 Message
+	Expired               Message
+	AuthCommands          Message
+	FlagAPIKey            Message
+	FlagVerbose           Message
+	FlagEchoPort          Message
+	FlagInterface         Message
+	FlagPingInterval      Message
+	UpdateLabel           Message
+	UpgradeRequiredHint   Message
+	FlagYes               Message
+	ConfirmNonInteractive Message
+	DeleteAborted         Message
 }
 
 type LimitsMessages struct {

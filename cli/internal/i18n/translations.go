@@ -13,6 +13,9 @@ func init() {
 	Msg.Common.FlagPingInterval = Message{ZH: "消息间隔(毫秒)", EN: "Interval between messages in ms"}
 	Msg.Common.UpdateLabel = Message{ZH: "更新方式：", EN: "Update:"}
 	Msg.Common.UpgradeRequiredHint = Message{ZH: "当前 CLI 版本过低，请升级后重试", EN: "your CLI version is too old, please upgrade and retry"}
+	Msg.Common.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
+	Msg.Common.ConfirmNonInteractive = Message{ZH: "非交互环境无法确认，请加 --yes 参数后重试", EN: "cannot confirm in a non-interactive environment; re-run with --yes"}
+	Msg.Common.DeleteAborted = Message{ZH: "已取消操作，未执行删除", EN: "Operation aborted, nothing was deleted"}
 
 	Msg.Auth.LoginSuccess = Message{ZH: "登录成功", EN: "Login successful"}
 	Msg.Auth.LogoutSuccess = Message{ZH: "注销成功", EN: "Logout successful"}
@@ -98,6 +101,7 @@ func init() {
 	Msg.Port.InvalidProtocol = Message{ZH: "协议必须是 http、https、auto 之一，当前为: %s", EN: "protocol must be one of http, https, auto, got: %s"}
 	Msg.Port.AddFailed = Message{ZH: "添加端口 %d 失败: %w", EN: "failed to add port %d: %w"}
 	Msg.Port.DeleteFailed = Message{ZH: "删除端口 %d 失败: %w", EN: "failed to delete port %d: %w"}
+	Msg.Port.ConfirmDeletePort = Message{ZH: "删除端口 %d（隧道 %s）？此操作不可恢复，确认删除？[y/N] ", EN: "Delete port %d from tunnel %s? This action cannot be undone. Continue? [y/N] "}
 
 	Msg.Limits.LimitsShort = Message{ZH: "查看限制和余额", EN: "View limits and balance"}
 	Msg.Limits.ActiveTunnels = Message{ZH: "活跃隧道数", EN: "Active Tunnels"}
