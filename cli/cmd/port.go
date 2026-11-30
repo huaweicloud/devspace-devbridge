@@ -179,6 +179,9 @@ var portDeleteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if err := confirmOrAbort(cmd, "yes", fmt.Sprintf(i18n.T(i18n.Msg.Port.ConfirmDeletePort), portNumber, tunnelID)); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeletePort(context.Background(), tunnelID, portNumber); err != nil {
 			return fmt.Errorf(i18n.T(i18n.Msg.Port.DeleteFailed), portNumber, err)
@@ -204,6 +207,7 @@ func init() {
 	_ = portUpdateCmd.MarkFlagRequired("port-number")
 
 	portDeleteCmd.Flags().IntVarP(&portNumber, "port-number", "p", 0, i18n.T(i18n.Msg.Port.FlagPortNumber))
+	portDeleteCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Common.FlagYes))
 	_ = portDeleteCmd.MarkFlagRequired("port-number")
 
 	portCmd.AddCommand(portCreateCmd, portListCmd, portShowCmd, portUpdateCmd, portDeleteCmd)
