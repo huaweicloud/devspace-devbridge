@@ -546,19 +546,14 @@ db_ping() {
         return 1
     fi
     local uri="$1"; shift
-    # devbridge ping 是持续循环命令（默认 interval 1s），直接调用会在脚本中永久挂起。
-    # 默认限制 3 秒做一次性探测；DB_PING_SECONDS=0 时直通（持续观测用）。
-    local secs="${DB_PING_SECONDS:-3}"
-    if command -v timeout >/dev/null 2>&1 && [ "$secs" != "0" ]; then
-        timeout "$secs" devbridge ping "$uri" "$@" 2>&1
-        local rc=$?
-        if [ "$rc" -eq 124 ]; then
-            echo "[db_ping] 已完成 ${secs}s 探测（timeout 正常结束）" >&2
-            return 0
-        fi
-        return "$rc"
+    # devbridge ping 默认持续探测直到 Ctrl+C。脚本健康检查用 --count 做一次性探测，
+    # 依据退出码判定（0=连通，非 0=断开/失败），不再依赖 timeout rc=124。
+    # DB_PING_SECONDS=0 时直通持续观测（需手动终止）。
+    if [ "${DB_PING_SECONDS:-1}" = "0" ]; then
+        _db_exec_retry "ping" "devbridge ping \"$uri\" $*"
+        return $?
     fi
-    _db_exec_retry "ping" "devbridge ping \"$uri\" $*"
+    devbridge ping --count "${DB_PING_COUNT:-1}" "$uri" "$@" 2>&1
 }
 db_version()     { devbridge version; }
 db_auth_status() { devbridge auth status; }

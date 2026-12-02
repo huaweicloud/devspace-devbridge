@@ -152,16 +152,26 @@ Starts an HTTP echo service for verifying that the tunnel link works.
 
 Sends HTTP ping probes to a URI to check the connectivity and latency of a tunnel URL.
 
-| Command                       | Description                                     |
-| ----------------------------- | ----------------------------------------------- |
-| `devbridge ping <uri>`        | Probe a URI with a default interval of 1000 ms. |
-| `devbridge ping <uri> -i 500` | Specify the probe interval in milliseconds.     |
+By default `ping` keeps probing until interrupted with `Ctrl+C` / SIGTERM and
+exits with code `0`. A single failed probe does not stop the command: the error
+line is printed, probing continues at the configured interval, and a recovering
+tunnel shows successful lines again.
+
+| Command                       | Description                                                            |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `devbridge ping <uri>`        | Probe continuously until interrupted, default interval of 1000 ms.      |
+| `devbridge ping <uri> -i 500` | Specify the probe interval in milliseconds.                            |
+| `devbridge ping <uri> --count 1` | Probe exactly N times, then exit (0 if all succeeded, 1 if any failed). |
+
+`--count 0` (the default) means probe until interrupted. Configuration errors
+such as an invalid URI or a non-positive interval exit with a non-zero code.
 
 Examples:
 
 ```bash
 devbridge ping https://<tunnelId>-8080.devbridge-s2.hwtunnel.com
 devbridge ping http://127.0.0.1:8080 -i 3000
+devbridge ping http://127.0.0.1:8080 --count 1
 ```
 
 Output looks like:
