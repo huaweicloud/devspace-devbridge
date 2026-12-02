@@ -3,8 +3,10 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -21,7 +23,70 @@ var (
 	echoInterface string
 )
 
-var pingInterval int
+var (
+	pingInterval int
+	pingCount    int
+)
+
+type pingStats struct {
+	total    int
+	failures int
+}
+
+func validatePingURI(rawURI string) error {
+	u, err := url.Parse(rawURI)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf(i18n.T(i18n.Msg.Echo.InvalidPingURI), rawURI)
+	}
+	return nil
+}
+
+// runPingLoop probes uri until the context is cancelled (count == 0) or count
+// probes have been made. A single failed probe never terminates the loop; the
+// failure is reported and the loop keeps waiting for the next interval so a
+// recovering tunnel is observed again. When count > 0, a non-nil error is
+// returned if any probe failed, which maps to exit code 1.
+func runPingLoop(ctx context.Context, uri string, probe func(context.Context, string) *netutil.PingResult, interval time.Duration, count int, out io.Writer) (pingStats, error) {
+	stats := pingStats{}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return stats, nil
+		default:
+		}
+
+		result := probe(ctx, uri)
+		if ctx.Err() != nil {
+			return stats, nil
+		}
+		stats.total++
+		if result.Err != nil {
+			stats.failures++
+			_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultErr),
+				result.StatusText, result.Latency.Milliseconds(), result.Err)
+		} else {
+			_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultOK),
+				result.StatusText, result.Latency.Milliseconds())
+		}
+
+		if count > 0 && stats.total >= count {
+			if stats.failures > 0 {
+				return stats, fmt.Errorf(i18n.T(i18n.Msg.Echo.PingFailedSummary), stats.total, stats.failures)
+			}
+			_, _ = fmt.Fprintln(out, fmt.Sprintf(i18n.T(i18n.Msg.Echo.PingCompletedSummary), stats.total))
+			return stats, nil
+		}
+
+		select {
+		case <-ctx.Done():
+			return stats, nil
+		case <-ticker.C:
+		}
+	}
+}
 
 var echoCmd = &cobra.Command{
 	Use:   "echo",
@@ -43,43 +108,25 @@ var pingCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 		uri := args[0]
+		if err := validatePingURI(uri); err != nil {
+			return err
+		}
 		if pingInterval <= 0 {
 			return fmt.Errorf(i18n.T(i18n.Msg.Echo.IntervalMustBePositive), pingInterval)
+		}
+		if pingCount < 0 {
+			return fmt.Errorf(i18n.T(i18n.Msg.Echo.PingCountNonNegative), pingCount)
 		}
 		interval := time.Duration(pingInterval) * time.Millisecond
 
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
 
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return nil
-			default:
-				result := netutil.PingURI(ctx, uri, 10*time.Second)
-				if ctx.Err() != nil {
-					return nil
-				}
-				statusText := result.StatusText
-				if result.Err != nil {
-					fmt.Printf(i18n.T(i18n.Msg.Echo.PingResultErr),
-						statusText,
-						result.Latency.Milliseconds(), result.Err)
-					return nil
-				}
-				fmt.Printf(i18n.T(i18n.Msg.Echo.PingResultOK),
-					statusText,
-					result.Latency.Milliseconds())
-			}
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-ticker.C:
-			}
+		probe := func(ctx context.Context, uri string) *netutil.PingResult {
+			return netutil.PingURI(ctx, uri, 10*time.Second)
 		}
+		_, err := runPingLoop(ctx, uri, probe, interval, pingCount, cmd.OutOrStdout())
+		return err
 	}),
 }
 
@@ -117,5 +164,6 @@ func init() {
 	RootCmd.AddCommand(echoCmd)
 
 	pingCmd.Flags().IntVarP(&pingInterval, "interval", "i", 1000, i18n.T(i18n.Msg.Common.FlagPingInterval))
+	pingCmd.Flags().IntVar(&pingCount, "count", 0, i18n.T(i18n.Msg.Common.FlagPingCount))
 	RootCmd.AddCommand(pingCmd)
 }

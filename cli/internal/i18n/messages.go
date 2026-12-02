@@ -138,6 +138,7 @@ type CommonMessages struct {
 	FlagEchoPort        Message
 	FlagInterface       Message
 	FlagPingInterval    Message
+	FlagPingCount       Message
 	UpdateLabel         Message
 	UpgradeRequiredHint Message
 }
@@ -167,8 +168,12 @@ type EchoMessages struct {
 	Headers                Message
 	PingResultOK           Message
 	PingResultErr          Message
+	PingFailedSummary      Message
+	PingCompletedSummary   Message
 	InvalidPortNumber      Message
 	IntervalMustBePositive Message
+	InvalidPingURI         Message
+	PingCountNonNegative   Message
 }
 
 type PingMessages struct {
