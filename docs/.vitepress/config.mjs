@@ -252,7 +252,7 @@ export default defineConfig({
           { text: "更新日志", link: "/zh/changelog" },
         ],
         sidebar: zhSidebar,
-        outline: { label: "本页内容", level: [2, 3] },
+        outline: { label: "本文导读", level: [2, 3] },
         search: {
           provider: "local",
           options: {

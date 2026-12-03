@@ -75,6 +75,7 @@
   /* === 更新时间变量（默认=移动端 <=768px） === */
   --vp-doc-update-fs: 12px;
   --vp-doc-update-lh: 18px;
+  --vp-doc-update-pb: 24px;
 
   /* === 代码块变量（默认=移动端 <=768px） === */
   --vp-code-block-radius: 8px;
@@ -105,6 +106,8 @@
   --vp-pager-border-color: rgba(0, 0, 0, 0.08);
   --vp-pager-icon-size: 7px;
   --vp-pager-icon-border-w: 1.5px;
+
+  --vp-doc-lead-m: 0 0 12px;
 }
 
 @media (min-width: 769px) {
@@ -141,6 +144,9 @@
     --vp-doc-table-py: 8px;
     --vp-doc-table-px: 12px;
 
+    /* >768px：更新时间 */
+    --vp-doc-update-pb: 12px;
+
     /* >768px：代码块 */
     --vp-code-block-padding: 36px 4px 4px 12px;
     --vp-code-block-fs: 12px;
@@ -157,6 +163,8 @@
     --vp-admonition-en-lh: 18px;
     --vp-admonition-icon-size: 12px;
     --vp-admonition-padding: 12px;
+
+    --vp-doc-lead-m: 0 0 8px;
   }
 }
 @media (min-width: 1025px) {
@@ -183,6 +191,11 @@
     --vp-aside-l1-pl: 12px;
     --vp-aside-l2-py: 8px;
     --vp-aside-l2-pl: 24px;
+
+    /* >1024px：更新时间 */
+    --vp-doc-update-pb: 32px;
+
+    --vp-doc-lead-m: 0 0 8px;
   }
 }
 @media (min-width: 1281px) {
@@ -229,6 +242,7 @@
     /* >1280px：更新时间 */
     --vp-doc-update-fs: 14px;
     --vp-doc-update-lh: 22px;
+    --vp-doc-update-pb: 40px;
 
     /* >1280px：代码块 */
     --vp-code-block-padding: 38px 4px 4px 14px;
@@ -252,6 +266,8 @@
     --vp-pager-lh: 22px;
     --vp-pager-pt: 24px;
     --vp-pager-pb: 24px;
+
+    --vp-doc-lead-m: 0 0 12px;
   }
 }
 
@@ -296,6 +312,9 @@
     --vp-doc-table-py: 12px;
     --vp-doc-table-px: 16px;
 
+    /* >1600px：更新时间 */
+    --vp-doc-update-pb: 40px;
+
     /* >1600px：代码块 */
     --vp-code-block-padding: 40px 4px 4px 16px;
     --vp-code-btn-size: 32px;
@@ -315,6 +334,8 @@
     --vp-pager-lh: 22px;
     --vp-pager-pt: 20px;
     --vp-pager-pb: 20px;
+
+    --vp-doc-lead-m: 0 0 12px;
   }
 }
 @media (min-width: 1776px) {
@@ -610,12 +631,26 @@ body {
   max-width: 100% !important;
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1025px) {
+  .VPLocalNav {
+    display: none;
+  }
+  .VPDoc.has-aside .container {
+    display: flex;
+    justify-content: center;
+  }
+  .VPDoc.has-aside .aside {
+    display: block;
+  }
   .VPDoc .aside {
+    flex-grow: 0;
     padding-left: var(--vp-aside-pl);
     width: calc(var(--vp-aside-width) + var(--vp-aside-pl));
+    max-width: calc(var(--vp-aside-width) + var(--vp-aside-pl));
   }
   .VPDoc .content {
+    order: 1;
+    margin: 0;
     flex: 1 1 auto !important;
   }
 }
@@ -685,7 +720,7 @@ body {
 }
 
 .vp-doc .lead {
-  margin: 0 0 28px;
+  margin: var(--vp-doc-lead-m);
   color: var(--vp-c-text-2);
   font-size: var(--vp-doc-body-fs);
   line-height: var(--vp-doc-zh-lh);
@@ -794,7 +829,6 @@ body {
   border-color: transparent;
 }
 
-
 .vp-doc div[class*="language-"] > button.copy::before,
 .vp-doc div[class*="language-"] > button.copy.copied::before {
   display: none;
@@ -809,10 +843,16 @@ body {
 .vp-doc div[class*="language-"]:not(.code-dark) > button .icon-light-default {
   display: inline;
 }
-.vp-doc div[class*="language-"]:not(.code-dark) > button:hover .icon-light-default {
+.vp-doc
+  div[class*="language-"]:not(.code-dark)
+  > button:hover
+  .icon-light-default {
   display: none;
 }
-.vp-doc div[class*="language-"]:not(.code-dark) > button:hover .icon-light-hover {
+.vp-doc
+  div[class*="language-"]:not(.code-dark)
+  > button:hover
+  .icon-light-hover {
   display: inline;
 }
 
@@ -846,7 +886,7 @@ body {
 }
 
 .code-btn-tooltip::after {
-  content: '';
+  content: "";
   position: absolute;
   bottom: -5px;
   left: 50%;
@@ -986,7 +1026,9 @@ body {
   background: rgba(20, 118, 255, 0.1);
   border: none;
   border-radius: var(--vp-admonition-radius);
-  padding: var(--vp-admonition-padding) var(--vp-admonition-padding) var(--vp-admonition-padding) calc(var(--vp-admonition-padding) + var(--vp-admonition-icon-size) + 12px);
+  padding: var(--vp-admonition-padding) var(--vp-admonition-padding)
+    var(--vp-admonition-padding)
+    calc(var(--vp-admonition-padding) + var(--vp-admonition-icon-size) + 12px);
   position: relative;
   margin: 12px 0;
   font-size: var(--vp-admonition-fs);
@@ -1003,7 +1045,10 @@ body {
   content: "i";
   position: absolute;
   left: var(--vp-admonition-padding);
-  top: calc(var(--vp-admonition-padding) + (var(--vp-admonition-zh-lh) - var(--vp-admonition-icon-size)) / 2);
+  top: calc(
+    var(--vp-admonition-padding) +
+      (var(--vp-admonition-zh-lh) - var(--vp-admonition-icon-size)) / 2
+  );
   width: var(--vp-admonition-icon-size);
   height: var(--vp-admonition-icon-size);
   border-radius: 50%;
@@ -1037,7 +1082,9 @@ body {
 .vp-doc .custom-block.danger {
   border: none;
   border-radius: var(--vp-admonition-radius);
-  padding: var(--vp-admonition-padding) var(--vp-admonition-padding) var(--vp-admonition-padding) calc(var(--vp-admonition-padding) + var(--vp-admonition-icon-size) + 12px);
+  padding: var(--vp-admonition-padding) var(--vp-admonition-padding)
+    var(--vp-admonition-padding)
+    calc(var(--vp-admonition-padding) + var(--vp-admonition-icon-size) + 12px);
   position: relative;
   margin: 12px 0;
   font-size: var(--vp-admonition-fs);
@@ -1062,18 +1109,21 @@ body {
   content: "";
   position: absolute;
   left: var(--vp-admonition-padding);
-  top: calc(var(--vp-admonition-padding) + (var(--vp-admonition-zh-lh) - var(--vp-admonition-icon-size)) / 2);
+  top: calc(
+    var(--vp-admonition-padding) +
+      (var(--vp-admonition-zh-lh) - var(--vp-admonition-icon-size)) / 2
+  );
   width: var(--vp-admonition-icon-size);
   height: calc(var(--vp-admonition-icon-size) * 0.9);
   clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
 }
 
 .vp-doc .custom-block.warning::before {
-  background: #FF8800;
+  background: #ff8800;
 }
 
 .vp-doc .custom-block.danger::before {
-  background: #F23030;
+  background: #f23030;
 }
 
 .vp-doc .custom-block.warning::after,
@@ -1081,7 +1131,10 @@ body {
   content: "!";
   position: absolute;
   left: var(--vp-admonition-padding);
-  top: calc(var(--vp-admonition-padding) + (var(--vp-admonition-zh-lh) - var(--vp-admonition-icon-size)) / 2);
+  top: calc(
+    var(--vp-admonition-padding) +
+      (var(--vp-admonition-zh-lh) - var(--vp-admonition-icon-size)) / 2
+  );
   width: var(--vp-admonition-icon-size);
   height: calc(var(--vp-admonition-icon-size) * 0.9);
   display: flex;
@@ -1197,6 +1250,19 @@ body {
   white-space: normal;
   word-break: break-word;
   overflow-wrap: anywhere;
+  color: #595959;
+}
+
+.VPDocAsideOutline .outline-link.active {
+  color: #191919;
+}
+
+.dark .VPDocAsideOutline .outline-link {
+  color: #a8a8a8;
+}
+
+.dark .VPDocAsideOutline .outline-link.active {
+  color: #e0e0e0;
 }
 
 .VPDocOutlineItem.root > li > .outline-link {
@@ -1315,15 +1381,19 @@ body {
   margin-top: 0 !important;
 }
 
-/* 最后更新时间移到标题下方时的样式 */
-.vp-doc h1 + .edit-info {
-  margin-bottom: 16px;
-  padding: 0;
+.VPDocFooter .edit-info {
+  display: none;
 }
-.vp-doc h1 + .edit-info .last-updated .VPLastUpdated {
+
+.doc-last-updated {
   font-size: var(--vp-doc-update-fs);
   line-height: var(--vp-doc-update-lh);
   color: #808080;
+  padding-bottom: var(--vp-doc-update-pb);
+}
+
+.dark .doc-last-updated {
+  color: #a8a8a8;
 }
 
 .VPDoc {
@@ -1395,7 +1465,7 @@ body {
   color: var(--vp-pager-hover-color);
 }
 
-@media (min-width: 1281px) {
+@media (min-width: 769px) {
   .VPDocFooter .prev-next {
     flex-direction: row;
     justify-content: space-between;
@@ -1514,43 +1584,42 @@ body {
   margin: 0 auto;
   background: #fff;
 }
-/* === sidebar 折叠按钮 === */
+/* === sidebar 折叠按钮（对标华为云 hide-menu-btn） === */
 .sidebar-toggle {
   position: fixed;
-  left: calc(var(--vp-sidebar-width) - 4px) !important;
-  top: calc(50vh + var(--vp-nav-height) / 2);
-  transform: translateY(-50%);
-  z-index: 300;
-  width: 24px;
-  height: 88px;
+  left: calc(var(--vp-sidebar-width) - 2px) !important;
+  top: calc(50vh - 40px);
+  z-index: 100;
+  width: 20px;
+  height: 80px;
   padding: 0;
   border: 0;
-  background: url("/images/menu-toggle-btn-bg.svg") no-repeat center / contain;
+  background: url("/devspace-devbridge/images/menu-toggle-btn-bg.svg") no-repeat
+    center / cover;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   outline: none;
 }
 
-.sidebar-toggle:focus,
-.sidebar-toggle:active {
-  background: url("/images/menu-toggle-btn-bg.svg") no-repeat center / contain;
-  outline: none;
-}
-
-.sidebar-toggle::after {
+.sidebar-toggle::before {
   content: "";
   position: absolute;
-  left: 45%;
-  top: 50%;
-  width: 6px;
-  height: 6px;
+  top: calc(50% - 4px);
+  left: calc(50% - 4px);
+  width: 7px;
+  height: 7px;
   border-top: 1px solid #808080;
-  border-right: 1px solid #808080;
-  transform: translate(-50%, -50%) rotate(225deg);
+  border-left: 1px solid #808080;
+  transform: rotate(-45deg);
+  transition: border-color 0.2s;
 }
 
-.sidebar-toggle.collapsed::after {
-  transform: translate(-50%, -50%) rotate(45deg);
+.sidebar-toggle:hover::before {
+  border-color: #191919;
+}
+
+.sidebar-toggle:focus {
+  outline: none;
 }
 
 .sidebar-collapsed .VPSidebar {
@@ -1561,14 +1630,37 @@ body {
 .sidebar-collapsed .VPContent.has-sidebar {
   padding-left: 0 !important;
 }
+/* 折叠态：按钮贴屏幕左缘，箭头转向右（点击展开） */
 .sidebar-collapsed .sidebar-toggle {
-  left: -4px !important;
+  left: 0 !important;
+}
+.sidebar-collapsed .sidebar-toggle::before {
+  transform: rotate(135deg);
+  left: calc(50% - 7px);
 }
 .VPContent.has-sidebar {
   padding-left: var(--vp-nav-width) !important;
 }
 
-@media (max-width: 959px) {
+@media (max-width: 1600px) {
+  .sidebar-toggle {
+    left: calc(var(--vp-sidebar-width) - 1px) !important;
+    top: calc(50vh - 30px);
+    width: 14px;
+    height: 60px;
+  }
+  .sidebar-toggle::before {
+    top: calc(50% - 3px);
+    left: calc(50% - 3px);
+    width: 6px;
+    height: 6px;
+  }
+  .sidebar-collapsed .sidebar-toggle::before {
+    left: calc(50% - 5px);
+  }
+}
+
+@media (max-width: 768px) {
   .sidebar-toggle {
     display: none;
   }
@@ -1605,15 +1697,17 @@ body {
   content: "»";
   font-size: 27px;
   font-weight: 200;
-  color: #808080;
+  color: #191919;
 }
 
 .aside-toggle.collapsed::after {
   content: "«";
 }
 
-.aside-collapsed .VPDoc .aside {
-  display: none !important;
+@media (min-width: 1025px) {
+  .aside-collapsed .VPDoc .aside {
+    display: none !important;
+  }
 }
 .aside-collapsed .VPDoc.has-aside .content-container {
   max-width: 100% !important;
@@ -1723,5 +1817,337 @@ body {
     line-height: 18px;
     margin-top: 16px;
     margin-bottom: 16px;
+  }
+}
+/* === aside 导读响应式：769px-1024px 平板模式 === */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .VPDoc.has-aside .aside {
+    display: block;
+    position: static !important;
+    width: 100% !important;
+    /* 不限制最大宽度（覆盖 VPDoc scoped 的 max-width: 256px），右侧内边距清零 */
+    max-width: none !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+    margin-bottom: 16px;
+  }
+  .VPDoc .aside .aside-container {
+    position: static !important;
+    top: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    padding-top: 0 !important;
+    overflow: visible !important;
+  }
+  .VPDoc .aside .aside-curtain {
+    display: none !important;
+  }
+  .VPDoc .aside .aside-content {
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+  }
+  /* 内联导读列表：对标华为云 max-height 500px + 滚动
+     （仅作用于 .VPDoc 下内联的导读，不影响吸顶栏内列表的 500px 限制） */
+  .VPDoc .aside .VPDocAsideOutline .content .VPDocOutlineItem.root {
+    max-height: 500px;
+    overflow-y: auto;
+  }
+  /* 内联导读（更新时间下方）：标题与首个一级标题间距对齐华为云
+     （标题 padding-bottom 12px + 列表 margin-top 6px + 首项 padding-top 10px = 28px）；
+     标题字号对标华为云 text-guide-head i = 14px */
+  .VPDoc .aside .VPDocAsideOutline .outline-title {
+    padding-bottom: 12px;
+    font-size: 14px;
+    line-height: 24px;
+  }
+  .VPDoc .aside .VPDocAsideOutline .content .VPDocOutlineItem.root {
+    margin-top: 6px;
+  }
+  .aside-toggle {
+    display: none !important;
+  }
+
+  /* 本地导航初始隐藏，滚动超过文本导读后吸顶展示
+     （吸顶样式对标华为云 .text-guide-container.fixedd） */
+  .VPLocalNav.has-sidebar {
+    display: none;
+  }
+  .VPLocalNav .menu {
+    display: none;
+  }
+  html.localnav-visible .VPLocalNav.has-sidebar {
+    display: block;
+    position: fixed;
+    top: var(--vp-nav-height);
+    left: calc(var(--vp-layout-pl) + var(--vp-nav-width) + 16px);
+    width: calc(
+      100% - var(--vp-layout-pl) - var(--vp-nav-width) - 16px -
+        var(--vp-layout-pl)
+    );
+    padding: 9px 16px;
+    margin-bottom: 0;
+    background-color: #fff;
+    box-shadow: 0px 2px 12px 0px rgba(0, 0, 0, 0.08);
+    border-radius: 0 0 16px 16px;
+    border-bottom: 0;
+    z-index: var(--vp-z-index-local-nav);
+  }
+  /* 隐藏 VitePress 自带"本页内容"下拉按钮及浮框，吸顶栏内只保留完整导读 */
+  html.localnav-visible .VPLocalNav .VPOutlineDropdown,
+  html.localnav-visible .VPLocalNav .VPLocalNavOutlineDropdown {
+    display: none !important;
+  }
+  html.localnav-visible .VPLocalNav .container {
+    display: block;
+  }
+}
+
+/* === 769px-959px：侧边栏常驻 + 导航栏固定（与桌面一致） === */
+@media (min-width: 769px) and (max-width: 959px) {
+  :root {
+    --vp-z-index-sidebar: 25;
+  }
+  .VPNav {
+    position: fixed;
+  }
+  .VPSidebar {
+    opacity: 1;
+    visibility: visible;
+    transform: translateX(0);
+    max-width: 100%;
+    padding-top: var(--vp-nav-height);
+  }
+  .VPContent {
+    padding-top: var(--vp-nav-height);
+  }
+  .VPNavBarHamburger {
+    display: none;
+  }
+  .VPLocalNav.has-sidebar {
+    padding-left: var(--vp-sidebar-width);
+  }
+}
+
+/* aside 在内容区时的容器样式（JS 移动到 content-container 后添加此类） */
+.aside-in-content {
+  background: var(--vp-c-bg-elv);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 16px;
+}
+
+/* 吸顶栏内的导读（对标华为云 text-guide-body swiper-guide por-scrollbar-s slide） */
+.aside-in-localnav {
+  display: block !important;
+  position: static !important;
+  width: 100% !important;
+  max-width: none !important;
+  padding: 0 !important;
+  margin-bottom: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+}
+.aside-in-localnav {
+  /* 去掉点击目录项时的蓝色选中背景 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.aside-in-localnav .aside-container {
+  position: static !important;
+  top: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  padding-top: 0 !important;
+  overflow: visible !important;
+  scrollbar-width: auto !important;
+}
+.aside-in-localnav .aside-curtain {
+  display: none !important;
+}
+.aside-in-localnav .aside-content {
+  display: block !important;
+  min-height: 0 !important;
+  padding-bottom: 0 !important;
+}
+/* 展开/收起只控制标题列表（一级/二级标题），吸顶栏标题常显 */
+.aside-in-localnav .VPDocOutlineItem.root {
+  display: none;
+  max-height: none;
+}
+/* 吸顶栏标题：收起时显示"展开导读"，展开时显示"关闭导读" */
+.aside-in-localnav .VPDocAsideOutline .outline-title {
+  position: relative;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0;
+  /* 行高 24px 对标华为云 text-guide-head i（吸顶栏高度 9+24+9=42px） */
+  line-height: 24px;
+  color: #191919;
+  /* 去掉点击时的蓝色选中背景 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.aside-in-localnav .VPDocAsideOutline .outline-title::before {
+  content: "展开导读";
+  /* 字号对标华为云 fixedd（text-guide-head i = 14px） */
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 24px;
+  color: #191919;
+  vertical-align: middle;
+}
+.aside-in-localnav.aside-expanded .VPDocAsideOutline .outline-title::before {
+  content: "关闭导读";
+}
+/* 双箭头：华为云原图（16×16 灰色），紧贴"展开导读"文字右侧 */
+.aside-in-localnav .VPDocAsideOutline .outline-title::after {
+  content: "";
+  display: inline-block;
+  vertical-align: middle;
+  margin-left: 6px;
+  width: 16px;
+  height: 16px;
+  background: url("/devspace-devbridge/images/support-doc-new-guide-slide.png")
+    no-repeat center / 16px 16px;
+  transition: all 0.3s;
+}
+.aside-in-localnav.aside-expanded .VPDocAsideOutline .outline-title::after {
+  transform: rotateX(180deg);
+}
+/* 展开的内容区（text-guide-body slide）：下滑展开 + por-scrollbar-s 细滚动条 */
+.aside-in-localnav.aside-expanded .VPDocOutlineItem.root {
+  display: block;
+  max-height: 500px;
+  overflow-y: auto;
+  /* 标题与首个一级标题间距对齐华为云：列表 margin-top 6px + 首项 padding-top 10px */
+  margin-top: 6px;
+  animation: guide-slide-down 0.3s ease;
+}
+.aside-in-localnav.aside-expanded .VPDocOutlineItem.root::-webkit-scrollbar {
+  width: 4px;
+}
+.aside-in-localnav.aside-expanded
+  .VPDocOutlineItem.root::-webkit-scrollbar-track {
+  background: transparent;
+}
+.aside-in-localnav.aside-expanded
+  .VPDocOutlineItem.root::-webkit-scrollbar-thumb {
+  background: #dbdbdb;
+  border-radius: 2px;
+}
+@keyframes guide-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* === aside 导读响应式：<=768px 移动端模式 === */
+@media (max-width: 768px) {
+  .VPDoc.has-aside .aside {
+    display: none !important;
+  }
+  .aside-toggle {
+    display: none !important;
+  }
+}
+
+/* 移动端导读按钮（导航栏右侧） */
+.mobile-aside-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  color: var(--vp-c-text-1);
+}
+.mobile-aside-btn svg {
+  width: 20px;
+  height: 20px;
+}
+@media (max-width: 768px) {
+  .mobile-aside-btn {
+    display: flex;
+  }
+}
+
+/* 移动端导读侧滑面板 */
+.mobile-aside-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 100%;
+  max-height: 100vh;
+  background: var(--vp-c-bg);
+  z-index: 1000;
+  overflow-y: auto;
+  transition: width 0.3s ease;
+  padding: 16px 0;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.12);
+}
+.mobile-aside-panel.active {
+  width: 75%;
+}
+.mobile-aside-panel .aside {
+  display: block !important;
+  width: 100% !important;
+  padding-left: 0 !important;
+  position: static !important;
+}
+.mobile-aside-panel .aside .aside-container {
+  width: 100% !important;
+  max-height: none !important;
+}
+.mobile-aside-panel .VPDocAsideOutline .outline-title {
+  padding: 0 16px 16px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.mobile-aside-panel .VPDocOutlineItem.root {
+  max-height: none !important;
+  padding-left: 16px;
+}
+.mobile-aside-panel .VPDocOutlineItem.root > li::before {
+  left: 0;
+}
+.mobile-aside-panel .VPDocOutlineItem.root > li::after {
+  left: 3px;
+}
+
+/* 移动端导读遮罩 */
+.mobile-aside-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 999;
+  display: none;
+}
+.mobile-aside-overlay.active {
+  display: block;
+}
+/* === 移动端导航栏：标题居中 === */
+@media (max-width: 768px) {
+  .VPNavBar .container .title {
+    flex: 1;
+    text-align: center;
   }
 }
