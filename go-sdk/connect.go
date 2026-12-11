@@ -101,8 +101,7 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 func (d *Devbridge) runConnectSession(
 	ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding),
 ) (bool, error) {
-	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost,
-		params.header, params.subprotocols, wsMaxHandshakeRetries)
+	netConn, err := d.dialWebSocket(ctx, params, wsMaxHandshakeRetries)
 	if err != nil {
 		return false, fmt.Errorf("websocket connection failed: %w", err)
 	}
@@ -113,11 +112,15 @@ func (d *Devbridge) runConnectSession(
 
 	session := ssh.NewClientSession(config)
 	session.Trace = sshTraceFunc(d.logger)
-	defer func() { _ = session.Close() }()
+	defer func() {
+		if err := session.Close(); err != nil {
+			d.logger.Debug("ssh session close failed", "err", err)
+		}
+	}()
 
 	pfs := tcp.GetPortForwardingService(&session.Session)
 	if pfs == nil {
-		_ = netConn.Close()
+		closeConn(d, netConn)
 		return false, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
 	}
 	factory.reset()
@@ -125,7 +128,7 @@ func (d *Devbridge) runConnectSession(
 
 	if err = session.Connect(ctx, netConn); err != nil {
 		err = parseSSHCloseError(err)
-		_ = netConn.Close()
+		closeConn(d, netConn)
 		return false, fmt.Errorf("SSH client connect failed: %w", err)
 	}
 	// The session is connected from here on; later failures still report
@@ -234,6 +237,15 @@ func (f *listenerFactory) listenOnRandomPortLocked(remotePort, originalPort int)
 	return listener, nil
 }
 
+// closeConn closes a net.Conn on an error path, logging at debug level:
+// at this point the connection is already broken, so the close error, if any,
+// carries no additional information worth surfacing.
+func closeConn(d *Devbridge, conn net.Conn) {
+	if err := conn.Close(); err != nil {
+		d.logger.Debug("conn close failed", "err", err)
+	}
+}
+
 // recordForwarding records a port mapping and wakes waiters. The caller must hold f.mu.
 func (f *listenerFactory) recordForwarding(localPort, remotePort int, msg string) {
 	f.forwardings = append(f.forwardings, Forwarding{LocalPort: localPort, RemotePort: remotePort, LocalIP: f.localIP})
@@ -266,7 +278,9 @@ func (f *listenerFactory) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, l := range f.listeners {
-		_ = l.Close()
+		if err := l.Close(); err != nil {
+			f.logger.Debug("listener close failed", "err", err)
+		}
 	}
 	f.listeners = nil
 	f.pendingForwardings = nil

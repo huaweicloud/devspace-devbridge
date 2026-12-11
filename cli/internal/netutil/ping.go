@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -59,7 +60,11 @@ func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingRes
 		result.StatusText = i18n.T(i18n.Msg.Ping.Disconnected)
 		return result
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			slog.Debug("ping response body close failed", "err", err)
+		}
+	}()
 
 	if resp.StatusCode >= http.StatusBadRequest {
 		// No X-Served-By on an HTTP error: the request never reached the tunnel (likely blocked by firewall/LB/CDN).

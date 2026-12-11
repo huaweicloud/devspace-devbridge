@@ -5,6 +5,20 @@
 package i18n
 
 func init() {
+	registerCommonMessages()
+	registerAuthMessages()
+	registerTunnelMessages()
+	registerPortMessages()
+	registerLimitsMessages()
+	registerEchoMessages()
+	registerPingMessages()
+	registerEchoDiagnosticsMessages()
+	registerConfigMessages()
+	registerConnectMessages()
+}
+
+// registerCommonMessages loads its message group into Msg.
+func registerCommonMessages() {
 	Msg.Common.VersionInfo = Message{ZH: "DevBridge 远程隧道端口转发工具", EN: "DevBridge remote tunnel port forwarding tool"}
 	Msg.Common.Day = Message{ZH: "天", EN: "day"}
 	Msg.Common.Days = Message{ZH: "天", EN: "days"}
@@ -25,6 +39,10 @@ func init() {
 		ZH: "当前 CLI 版本过低，请升级后重试",
 		EN: "your CLI version is too old, please upgrade and retry",
 	}
+}
+
+// registerAuthMessages loads its message group into Msg.
+func registerAuthMessages() {
 	Msg.Auth.LoginSuccess = Message{ZH: "登录成功", EN: "Login successful"}
 	Msg.Auth.LogoutSuccess = Message{ZH: "注销成功", EN: "Logout successful"}
 	Msg.Auth.LogoutShort = Message{ZH: "注销并清除凭证", EN: "Logout and clear credentials"}
@@ -62,6 +80,10 @@ func init() {
 	}
 	Msg.Auth.LoadConfigFailed = Message{ZH: "加载配置失败", EN: "load config"}
 
+}
+
+// registerTunnelMessages loads its message group into Msg.
+func registerTunnelMessages() {
 	Msg.Tunnel.TunnelID = Message{ZH: "隧道ID", EN: "Tunnel ID"}
 	Msg.Tunnel.TunnelExpiration = Message{ZH: "隧道过期时间", EN: "Tunnel Expiration"}
 	Msg.Tunnel.PortCount = Message{ZH: "端口数", EN: "Port Count"}
@@ -117,6 +139,10 @@ func init() {
 		ZH: "非交互环境无法确认，删除全部隧道请加 --yes 参数",
 		EN: "cannot confirm deletion in a non-interactive environment; re-run with --yes to delete all tunnels",
 	}
+}
+
+// registerPortMessages loads its message group into Msg.
+func registerPortMessages() {
 	Msg.Port.Protocol = Message{ZH: "协议", EN: "Protocol"}
 	Msg.Port.AllowAnonymous = Message{ZH: "允许匿名", EN: "Allow Anonymous"}
 	Msg.Port.PortCreated = Message{ZH: "端口创建成功", EN: "Port created successfully"}
@@ -147,6 +173,10 @@ func init() {
 	Msg.Port.AddFailed = Message{ZH: "添加端口 %d 失败: %w", EN: "failed to add port %d: %w"}
 	Msg.Port.DeleteFailed = Message{ZH: "删除端口 %d 失败: %w", EN: "failed to delete port %d: %w"}
 
+}
+
+// registerLimitsMessages loads its message group into Msg.
+func registerLimitsMessages() {
 	Msg.Limits.LimitsShort = Message{ZH: "查看限制和余额", EN: "View limits and balance"}
 	Msg.Limits.ActiveTunnels = Message{ZH: "活跃隧道数", EN: "Active Tunnels"}
 	Msg.Limits.MaxTunnels = Message{ZH: "隧道数上限", EN: "Max Tunnels"}
@@ -162,6 +192,10 @@ func init() {
 	Msg.Limits.Current = Message{ZH: "当前用量", EN: "Current"}
 	Msg.Limits.MaxTunnelBandwidth = Message{ZH: "隧道带宽上限", EN: "Max Tunnel Bandwidth"}
 
+}
+
+// registerEchoMessages loads its message group into Msg.
+func registerEchoMessages() {
 	Msg.Echo.EchoStarted = Message{ZH: "Echo 服务已启动", EN: "Echo service started"}
 	Msg.Echo.EchoShort = Message{ZH: "启动 Echo 诊断服务", EN: "Start Echo diagnostic service"}
 	Msg.Echo.Method = Message{ZH: "方法", EN: "Method"}
@@ -171,6 +205,10 @@ func init() {
 	Msg.Echo.Proto = Message{ZH: "协议", EN: "Proto"}
 	Msg.Echo.Headers = Message{ZH: "请求头", EN: "Headers"}
 
+}
+
+// registerPingMessages loads its message group into Msg.
+func registerPingMessages() {
 	Msg.Ping.PingShort = Message{ZH: "测试到服务器的连通性", EN: "Test connectivity to the server"}
 	Msg.Ping.Disconnected = Message{ZH: "隧道连接断开", EN: "tunnel disconnected"}
 	Msg.Ping.NotServedByTun = Message{
@@ -179,6 +217,10 @@ func init() {
 	}
 	Msg.Ping.GatewayError = Message{ZH: "网关错误: HTTP %s", EN: "gateway error: HTTP %s"}
 	Msg.Ping.ServiceError = Message{ZH: "隧道内服务错误: %s", EN: "tunneled service error: %s"}
+}
+
+// registerEchoDiagnosticsMessages loads its message group into Msg.
+func registerEchoDiagnosticsMessages() {
 	Msg.Echo.PingResultOK = Message{ZH: "HTTP %s -- %d ms\n", EN: "HTTP %s -- %d ms\n"}
 	Msg.Echo.PingResultErr = Message{ZH: "HTTP %s -- %d ms（错误: %v）\n", EN: "HTTP %s -- %d ms (err: %v)\n"}
 	Msg.Echo.InvalidPortNumber = Message{
@@ -187,6 +229,10 @@ func init() {
 	}
 	Msg.Echo.IntervalMustBePositive = Message{ZH: "间隔必须为正数，当前为 %d 毫秒", EN: "interval must be positive, got %d ms"}
 
+}
+
+// registerConfigMessages loads its message group into Msg.
+func registerConfigMessages() {
 	Msg.Config.NoDefaultTunnel = Message{
 		ZH: "未指定隧道 ID 且未设置默认隧道，请通过参数指定，或使用 'devbridge set' 设置默认隧道",
 		EN: "tunnel ID not specified and no default tunnel set, please specify via argument " +
@@ -194,6 +240,10 @@ func init() {
 	}
 	Msg.Config.KeyNotFound = Message{ZH: "配置项不存在", EN: "key not found"}
 
+}
+
+// registerConnectMessages loads its message group into Msg.
+func registerConnectMessages() {
 	Msg.Connect.HostShort = Message{ZH: "通过 DevBridge 隧道托管本地服务", EN: "Host local service through DevBridge tunnel"}
 	Msg.Connect.ConnectShort = Message{
 		ZH: "启动发送端，连接网关并等待端口转发请求",

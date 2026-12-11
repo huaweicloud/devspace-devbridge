@@ -36,7 +36,12 @@ func DetectSystemLang() Lang {
 			}
 		}
 	}
-	r, _, _ := procGetUserDefaultUILanguage.Call()
+	r, _, callErr := procGetUserDefaultUILanguage.Call()
+	if callErr != nil && !strings.HasPrefix(callErr.Error(), "Attempting to call") {
+		// Call errors for this stable Win32 API are practically unreachable;
+		// fall through to the default (English) language on failure.
+		return EN
+	}
 	langID := uint16(r)
 	if langID&primaryLangMask == langChineseSimplified {
 		return ZH

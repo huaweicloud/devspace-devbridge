@@ -157,7 +157,11 @@ func warmDNS(gatewayAddr string) {
 	if net.ParseIP(host) != nil {
 		return
 	}
-	_, _ = net.LookupHost(host)
+	if _, err := net.LookupHost(host); err != nil {
+		// DNS pre-warm is best-effort: failures surface later in the actual
+		// request path, so they are only noted here, not propagated.
+		slog.Default().Debug("dns pre-warm failed", "host", host, "err", err)
+	}
 }
 
 func (d *Devbridge) statusf(format string, args ...any) {

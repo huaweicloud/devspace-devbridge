@@ -122,13 +122,22 @@ func runDeleteAll(t *testing.T, yes, tty bool, answer string) (string, error) {
 	os.Stdout = w
 
 	err = func() error {
+		// Best-effort pipe teardown: a close failure here would only affect
+		// output capture in this test, which the ReadFrom below still drains.
+		defer func() { _ = w.Close() }()
 		runErr := deleteAllCmd.RunE(deleteAllCmd, nil)
 		os.Stdout = oldStdout
-		w.Close()
+		if err := w.Close(); err != nil {
+			t.Logf("pipe write end close failed: %v", err)
+		}
 		return runErr
 	}()
-	_, _ = out.ReadFrom(r)
-	r.Close()
+	if _, err := out.ReadFrom(r); err != nil {
+		t.Logf("captured stdout read failed: %v", err)
+	}
+	if err := r.Close(); err != nil {
+		t.Logf("pipe read end close failed: %v", err)
+	}
 	return out.String(), err
 }
 

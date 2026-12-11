@@ -74,10 +74,14 @@ func (d *Devbridge) reconnectLoop(ctx context.Context, run reconnectSession, dec
 			decision.onReconnect(err)
 		}
 
+		// A reused timer (instead of time.After in the loop) avoids leaking
+		// a fresh Timer object every iteration before GC can collect it.
+		timer := time.NewTimer(reconnectDelay(consecutiveFailures))
 		select {
 		case <-ctx.Done():
+			timer.Stop()
 			return nil
-		case <-time.After(reconnectDelay(consecutiveFailures)):
+		case <-timer.C:
 		}
 	}
 }

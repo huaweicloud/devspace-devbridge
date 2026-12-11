@@ -36,7 +36,9 @@ func printKV(kv kvPair) {
 	}
 }
 
-func printTable(headers []string, rows [][]string) {
+// computeColumnWidths returns the display width each table column needs,
+// accounting for the header row and every cell (wide runes count double).
+func computeColumnWidths(headers []string, rows [][]string) []int {
 	colWidths := make([]int, len(headers))
 	for i, h := range headers {
 		colWidths[i] = i18n.DisplayWidth(h)
@@ -44,30 +46,35 @@ func printTable(headers []string, rows [][]string) {
 	for _, row := range rows {
 		for i, cell := range row {
 			if i < len(colWidths) {
-				w := i18n.DisplayWidth(cell)
-				if w > colWidths[i] {
+				if w := i18n.DisplayWidth(cell); w > colWidths[i] {
 					colWidths[i] = w
 				}
 			}
 		}
 	}
-	for i, h := range headers {
-		fmt.Print(i18n.PadRight(h, colWidths[i]))
-		if i < len(headers)-1 {
+	return colWidths
+}
+
+// printTableRow prints one padded table row (header or data) with two-space
+// column separators.
+func printTableRow(cells []string, colWidths []int, isHeader bool) {
+	for i, cell := range cells {
+		if i < len(colWidths) {
+			fmt.Print(i18n.PadRight(cell, colWidths[i]))
+		}
+		if i < len(cells)-1 {
 			fmt.Print("  ")
 		}
 	}
+	_ = isHeader
 	fmt.Println()
+}
+
+func printTable(headers []string, rows [][]string) {
+	colWidths := computeColumnWidths(headers, rows)
+	printTableRow(headers, colWidths, true)
 	for _, row := range rows {
-		for i, cell := range row {
-			if i < len(colWidths) {
-				fmt.Print(i18n.PadRight(cell, colWidths[i]))
-			}
-			if i < len(row)-1 {
-				fmt.Print("  ")
-			}
-		}
-		fmt.Println()
+		printTableRow(row, colWidths, false)
 	}
 }
 
