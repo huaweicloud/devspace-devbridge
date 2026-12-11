@@ -27,11 +27,18 @@ const (
 	headerXAPIKey = "X-API-Key"
 )
 
+const (
+	verifyTimeout    = 10 * time.Second // verify request timeout
+	maxResponseBytes = 4096             // verify response body limit
+	maskedPrefix     = 4                // key chars kept at the front
+	maskedSuffix     = 4                // key chars kept at the tail
+)
+
 // errAPIKeyInvalid indicates the API Key is invalid (401).
 var errAPIKeyInvalid = errors.New(i18n.T(i18n.Msg.Auth.APIKeyInvalid))
 
 var verifyClient = &http.Client{
-	Timeout: 10 * time.Second,
+	Timeout: verifyTimeout,
 }
 
 // VerifyAPIKey validates the API Key; a 200 response means it is valid.
@@ -55,7 +62,7 @@ func VerifyAPIKey(apiKey string) error {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.VerifyAPIKeyFailed), err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.VerifyResponseRead), err)
 	}
@@ -73,10 +80,12 @@ func VerifyAPIKey(apiKey string) error {
 }
 
 func maskAPIKey(key string) string {
-	if len(key) <= 8 {
+	if len(key) <= maskedPrefix+maskedSuffix {
 		return strings.Repeat("*", len(key))
 	}
-	return key[:4] + strings.Repeat("*", len(key)-8) + key[len(key)-4:]
+	return key[:maskedPrefix] +
+		strings.Repeat("*", len(key)-maskedPrefix-maskedSuffix) +
+		key[len(key)-maskedSuffix:]
 }
 
 func logVerifyRequest(req *http.Request, apiKey string) {

@@ -12,6 +12,8 @@ import (
 	"github.com/coder/websocket"
 )
 
+const expectedSubprotocolCount = 2 // devbridge-v1 + jwt-token
+
 func TestParseSSHCloseError(t *testing.T) {
 	tests := []struct {
 		name string
@@ -90,7 +92,7 @@ func TestBuildWSHeader(t *testing.T) {
 	if got := hdr.Get("User-Agent"); got != "devbridge-cli/test (Linux/amd64; stable)" {
 		t.Fatalf("User-Agent = %q, want version header injected", got)
 	}
-	if len(sub) != 2 || sub[0] != subprotocolDevBridge || sub[1] != "jwt-token" {
+	if len(sub) != expectedSubprotocolCount || sub[0] != subprotocolDevBridge || sub[1] != "jwt-token" {
 		t.Fatalf("subprotocols = %v, want [%q jwt-token]", sub, subprotocolDevBridge)
 	}
 

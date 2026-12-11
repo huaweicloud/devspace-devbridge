@@ -12,13 +12,18 @@ import (
 	"time"
 )
 
+const (
+	pingTimeout     = 5 * time.Second // generous bound for local test servers
+	fastFailTimeout = 2 * time.Second // bound for the refused-connection probe
+)
+
 func TestPingURI_NoServedByOnError(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 	}))
 	defer srv.Close()
 
-	r := PingURI(context.Background(), srv.URL, 5*time.Second)
+	r := PingURI(context.Background(), srv.URL, pingTimeout)
 	if r.Err == nil {
 		t.Fatal("expected Err on non-OK without X-Served-By, got nil")
 	}
@@ -35,7 +40,7 @@ func TestPingURI_ServedByKeepsStatus(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	r := PingURI(context.Background(), srv.URL, 5*time.Second)
+	r := PingURI(context.Background(), srv.URL, pingTimeout)
 	if r.Err == nil {
 		t.Fatal("expected Err for gateway-origin 4xx, got nil")
 	}
@@ -52,7 +57,7 @@ func TestPingURI_ServiceOriginError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	r := PingURI(context.Background(), srv.URL, 5*time.Second)
+	r := PingURI(context.Background(), srv.URL, pingTimeout)
 	if r.Err != nil {
 		t.Fatalf("expected nil Err for service-origin 5xx (network is fine), got %v", r.Err)
 	}
@@ -62,7 +67,7 @@ func TestPingURI_ServiceOriginError(t *testing.T) {
 }
 
 func TestPingURI_DisconnectedOnTransportError(t *testing.T) {
-	r := PingURI(context.Background(), "http://127.0.0.1:1/", 2*time.Second)
+	r := PingURI(context.Background(), "http://127.0.0.1:1/", fastFailTimeout)
 	if r.Err == nil {
 		t.Fatal("expected transport Err, got nil")
 	}

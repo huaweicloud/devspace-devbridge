@@ -2,6 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
+// Package i18n provides localized user-facing messages for the supported languages.
 package i18n
 
 var wideRanges = []struct{ lo, hi rune }{
@@ -25,6 +26,7 @@ func isWide(r rune) bool {
 	return false
 }
 
+// DisplayWidth returns the terminal display width of s, counting wide (CJK) runes as two cells.
 func DisplayWidth(s string) int {
 	width := 0
 	for _, r := range s {

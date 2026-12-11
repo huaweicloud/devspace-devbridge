@@ -16,15 +16,17 @@ import (
 	"net/url"
 	"time"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/cli/browser"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
+// Credential carries the devbridge API key obtained at login.
 type Credential struct {
 	APIKey string `json:"api_key" yaml:"api_key"`
 }
 
+// UserInfo identifies the logged-in user in login command output.
 type UserInfo struct {
 	UserName string `json:"user_name" yaml:"user_name"`
 	UserID   string `json:"user_id"   yaml:"user_id"`
@@ -62,8 +64,12 @@ const (
 	envHWAPIKey      = "HW_API_KEY"
 
 	loginSuccessCode = "0000"
+
+	loginTimeout         = 5 * time.Minute // browser login wait
+	maxCallbackBodyBytes = 4096            // login callback body limit
 )
 
+// LoginURL is the Huawei Cloud developer-station page that starts the browser login flow.
 var LoginURL = "https://devstation.ulanqab.huawei.com"
 
 func hcBrowserLogin() (Credential, *UserInfo, error) {
@@ -92,7 +98,7 @@ func hcBrowserLogin() (Credential, *UserInfo, error) {
 	}
 	slog.Debug(i18n.T(i18n.Msg.Auth.BrowserOpened))
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
 	defer cancel()
 
 	resultCh := make(chan callbackResponse, 1)
@@ -144,7 +150,7 @@ func handleLoginCallback(
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCallbackBodyBytes))
 	if err != nil {
 		errCh <- err
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -181,6 +187,8 @@ func parseLoginCallbackBody(body []byte) (callbackResponse, error) {
 	return envelope.Result, nil
 }
 
+// HCAuth authenticates with the given API key (or launches browser login when empty)
+// and returns the credential together with the authenticated user info.
 func HCAuth(apiKey string) (Credential, *UserInfo, error) {
 	if apiKey != "" {
 		return Credential{

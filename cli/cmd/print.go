@@ -13,7 +13,17 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
-func printKV(kv [][2]string) {
+const (
+	hoursPerDay       = 24   // hours rendered as one day
+	secondsPerHour    = 3600 // unix seconds in one hour
+	durationPrecision = 10   // fractional digit when rounding durations
+	padKeyGap         = 5    // blank column between key and value
+)
+
+// kvPair is a key/value column pair rendered by printKV.
+type kvPair = [][2]string
+
+func printKV(kv kvPair) {
 	maxKeyWidth := 0
 	for _, pair := range kv {
 		w := i18n.DisplayWidth(pair[0])
@@ -21,7 +31,7 @@ func printKV(kv [][2]string) {
 	}
 	for _, pair := range kv {
 		keyWithColon := pair[0] + ":"
-		paddedKey := i18n.PadRight(keyWithColon, maxKeyWidth+5)
+		paddedKey := i18n.PadRight(keyWithColon, maxKeyWidth+padKeyGap)
 		fmt.Printf("%s%s\n", paddedKey, pair[1])
 	}
 }
@@ -71,7 +81,7 @@ func formatTunnelRemaining(expireAt int64) string {
 	if remaining <= 0 {
 		return i18n.T(i18n.Msg.Common.Expired)
 	}
-	return formatDuration(float64(remaining) / 3600)
+	return formatDuration(float64(remaining) / secondsPerHour)
 }
 
 // formatDuration renders an hour count with day/hour units, rounding up
@@ -80,15 +90,15 @@ func formatTunnelRemaining(expireAt int64) string {
 // show/list (remaining: 24h minus a few seconds -> would otherwise round to
 // 24 hours).
 func formatDuration(hours float64) string {
-	rounded := math.Ceil(hours*10) / 10
-	if rounded >= 24 {
-		return formatRemaining(rounded/24, i18n.T(i18n.Msg.Common.Day), i18n.T(i18n.Msg.Common.Days))
+	rounded := math.Ceil(hours*durationPrecision) / durationPrecision
+	if rounded >= hoursPerDay {
+		return formatRemaining(rounded/hoursPerDay, i18n.T(i18n.Msg.Common.Day), i18n.T(i18n.Msg.Common.Days))
 	}
 	return formatRemaining(rounded, i18n.T(i18n.Msg.Common.Hour), i18n.T(i18n.Msg.Common.Hours))
 }
 
 func formatRemaining(v float64, singular, plural string) string {
-	rounded := math.Ceil(v*10) / 10
+	rounded := math.Ceil(v*durationPrecision) / durationPrecision
 
 	unit := plural
 	if rounded == 1 {
@@ -108,7 +118,7 @@ func formatBytes(b int64) string {
 		i++
 	}
 
-	f = math.Round(f*10) / 10
+	f = math.Round(f*durationPrecision) / durationPrecision
 	return strconv.FormatFloat(f, 'f', -1, 64) + " " + byteUnits[i]
 }
 

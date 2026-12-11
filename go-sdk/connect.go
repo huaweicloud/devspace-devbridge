@@ -98,8 +98,11 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 	})
 }
 
-func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding)) (connected bool, err error) {
-	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost, params.header, params.subprotocols, 5)
+func (d *Devbridge) runConnectSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding),
+) (bool, error) {
+	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost,
+		params.header, params.subprotocols, wsMaxHandshakeRetries)
 	if err != nil {
 		return false, fmt.Errorf("websocket connection failed: %w", err)
 	}
@@ -125,8 +128,8 @@ func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams,
 		_ = netConn.Close()
 		return false, fmt.Errorf("SSH client connect failed: %w", err)
 	}
-	connected = true
-
+	// The session is connected from here on; later failures still report
+	// connected=true so the reconnect loop keeps retrying with fresh state.
 	d.statusf(i18n.T(i18n.MsgConnectedToTunnel), params.tunnelID)
 
 	// Filter out the "all ports" sentinel value (-1). Such a tunnel can only be reached by URL for any port,
@@ -142,9 +145,9 @@ func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams,
 	}
 
 	if len(realPorts) > 0 {
-		factory.waitForForwardings(3 * time.Second)
+		factory.waitForForwardings(hostForwardingTimeout)
 	} else {
-		factory.waitForForwardings(2 * time.Second)
+		factory.waitForForwardings(connectForwardingTimeout)
 	}
 	factory.printForwardings()
 
@@ -175,7 +178,9 @@ type listenerFactory struct {
 	logger             *slog.Logger
 }
 
-func newListenerFactory(expectedCount int, localIP string, outputWriter io.Writer, logger *slog.Logger) *listenerFactory {
+func newListenerFactory(
+	expectedCount int, localIP string, outputWriter io.Writer, logger *slog.Logger,
+) *listenerFactory {
 	return &listenerFactory{
 		expectedCount: expectedCount,
 		allReceived:   make(chan struct{}),
@@ -223,7 +228,8 @@ func (f *listenerFactory) listenOnRandomPortLocked(remotePort, originalPort int)
 	actualPort := listener.Addr().(*net.TCPAddr).Port
 	f.portOverrides[remotePort] = actualPort
 	f.listeners = append(f.listeners, listener)
-	f.recordForwarding(actualPort, remotePort, fmt.Sprintf("Forwarding localhost: %s%d%s -> tunnel port: %s%d%s (port %s%d%s in use)\n",
+	f.recordForwarding(actualPort, remotePort, fmt.Sprintf(
+		"Forwarding localhost: %s%d%s -> tunnel port: %s%d%s (port %s%d%s in use)\n",
 		colorCyan, actualPort, colorReset, colorCyan, remotePort, colorReset, colorYellow, originalPort, colorReset))
 	return listener, nil
 }

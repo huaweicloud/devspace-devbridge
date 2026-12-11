@@ -10,9 +10,9 @@ import (
 	"os"
 	"strings"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/spf13/cobra"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
 // confirmReader is the reader used by confirmOrAbort to read the y/N answer.

@@ -2,6 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
+// Package config loads and persists CLI settings such as the default tunnel and gateway hosts.
 package config
 
 import (
@@ -42,6 +43,8 @@ func userAgent(version string) string {
 // keeping this package free of any dependency on the auth package.
 // version is the CLI version, sent in the User-Agent header of REST requests.
 // API base URL and gateway address come from CLI config and ldflags-injected values.
+const apiRequestTimeout = 30 * time.Second // REST API request timeout
+
 func NewClient(apiKey, version string) *devbridge.Devbridge {
 	cfg := devbridge.Config{
 		APIBaseURL:  DefaultServerDomain,
@@ -52,7 +55,7 @@ func NewClient(apiKey, version string) *devbridge.Devbridge {
 			"User-Agent": {userAgent(version)},
 		},
 		HTTPClient: &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: apiRequestTimeout,
 			Transport: versionTransport{
 				base:      http.DefaultTransport,
 				userAgent: userAgent(version),

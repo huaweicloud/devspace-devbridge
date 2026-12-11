@@ -2,6 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
+// Package auth handles devbridge API key login, verification, storage, and browser login flow.
 package auth
 
 import (

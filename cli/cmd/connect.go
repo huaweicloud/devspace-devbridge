@@ -14,6 +14,7 @@ import (
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/auth"
 	"huawei.com/devbridge/internal/config"
 	"huawei.com/devbridge/internal/i18n"
@@ -43,7 +44,7 @@ func validatePorts(ports []int) error {
 		if p == -1 {
 			continue
 		}
-		if p < 1 || p > 65535 {
+		if p < minPort || p > maxPort {
 			return fmt.Errorf(i18n.T(i18n.Msg.Connect.InvalidPortNumber), p)
 		}
 	}

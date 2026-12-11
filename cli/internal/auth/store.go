@@ -8,12 +8,13 @@ import (
 	"encoding/base64"
 	"fmt"
 
+	"github.com/zalando/go-keyring"
+
 	"huawei.com/devbridge/internal/config"
 	"huawei.com/devbridge/internal/i18n"
-
-	"github.com/zalando/go-keyring"
 )
 
+// CredentialName is the keyring service name under which devbridge credentials are stored.
 const CredentialName = "HWCLOUD"
 
 const (
@@ -33,6 +34,7 @@ func decodeCredential(blob string) (*Credential, bool) {
 	return &Credential{APIKey: string(data)}, true
 }
 
+// StoreCredential persists the credential and optional user info for the named account.
 func StoreCredential(name string, cred *Credential, userInfo *UserInfo) error {
 	blob := encodeCredential(cred)
 
@@ -61,6 +63,7 @@ func StoreCredential(name string, cred *Credential, userInfo *UserInfo) error {
 	return config.Save(cfg)
 }
 
+// LoadCredential returns the stored credential and user info for the named account.
 func LoadCredential(name string) (*Credential, *UserInfo, error) {
 
 	var cred *Credential
@@ -83,6 +86,7 @@ func LoadCredential(name string) (*Credential, *UserInfo, error) {
 	return cred, cfgUserInfo, nil
 }
 
+// DeleteCredential removes the stored credential and user info for the named account.
 func DeleteCredential(name string) error {
 	if keyringBackendUsable() {
 		_ = keyring.Delete(name, "Credentials")

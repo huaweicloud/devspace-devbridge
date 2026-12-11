@@ -17,6 +17,7 @@ import (
 // same exponential backoff so a service behaves consistently whether it is
 // hosting a tunnel or connecting to one.
 const (
+	backoffShiftCap      = 4 // exponent cap: 3s<<4 = 48s clamped to 30s max
 	maxReconnectAttempts = 5
 	baseReconnectDelay   = 3 * time.Second
 	maxReconnectDelay    = 30 * time.Second
@@ -89,7 +90,7 @@ func reconnectDelay(failureCount int) time.Duration {
 	if failureCount < 1 {
 		failureCount = 1
 	}
-	shift := min(failureCount-1, 4)
+	shift := min(failureCount-1, backoffShiftCap)
 	return min(baseReconnectDelay<<uint(shift), maxReconnectDelay)
 }
 

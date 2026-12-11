@@ -4,6 +4,7 @@
 
 package i18n
 
+// Messages aggregates every user-facing message group used by the CLI.
 type Messages struct {
 	Auth    AuthMessages
 	Tunnel  TunnelMessages

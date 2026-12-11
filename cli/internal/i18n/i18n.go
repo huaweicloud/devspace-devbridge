@@ -9,6 +9,7 @@ import (
 	"strings"
 )
 
+// Lang is a supported user-interface language.
 type Lang string
 
 const (
@@ -16,6 +17,7 @@ const (
 	EN Lang = "en"
 )
 
+// Message holds the Chinese and English variants of a user-facing string.
 type Message struct {
 	ZH string
 	EN string
@@ -33,6 +35,7 @@ func detectLang() Lang {
 	return EN
 }
 
+// T resolves a Message in the active language (see SetLang).
 func T(msg Message) string {
 	if currentLang == ZH {
 		return msg.ZH

@@ -9,9 +9,9 @@ import (
 	"fmt"
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/spf13/cobra"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
 var limitsCmd = &cobra.Command{
@@ -29,14 +29,16 @@ var limitsCmd = &cobra.Command{
 	}),
 }
 
+const percentScale = 100 // percent conversion factor
+
 func printLimitsDetail(l *devbridge.Limits) {
 	current := l.QuotaBytes - l.RemainingBytes
 	currentStr := formatBytes(current)
 	if l.QuotaBytes > 0 {
-		percent := float64(current) * 100 / float64(l.QuotaBytes)
+		percent := float64(current) * percentScale / float64(l.QuotaBytes)
 		currentStr = fmt.Sprintf("%s (%.0f%%)", currentStr, percent)
 	}
-	printKV([][2]string{
+	printKV(kvPair{
 		{i18n.T(i18n.Msg.Limits.QuotaResetAt), formatTime(l.ResetAt)},
 		{i18n.T(i18n.Msg.Limits.QuotaBytes), formatBytes(l.QuotaBytes)},
 		{i18n.T(i18n.Msg.Limits.Current), currentStr},

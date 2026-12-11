@@ -24,7 +24,10 @@ func TestDo_NoServedByOnError(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error, got nil")
 	}
-	if !strings.Contains(err.Error(), "tunnels") && !strings.Contains(err.Error(), "did not reach") && !strings.Contains(err.Error(), "未到达") {
+	msg := err.Error()
+	if !strings.Contains(msg, "tunnels") &&
+		!strings.Contains(msg, "did not reach") &&
+		!strings.Contains(msg, "未到达") {
 		t.Fatalf("unexpected error text: %v", err)
 	}
 }

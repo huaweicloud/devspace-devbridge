@@ -78,13 +78,15 @@ type Client struct {
 
 // New creates an HTTP client. When httpClient is nil a default client with a
 // 30s timeout is created; otherwise the caller-provided client is used.
+const apiRequestTimeout = 30 * time.Second // overall REST request timeout
+
 func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *Client {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	if httpClient == nil {
 		httpClient = &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: apiRequestTimeout,
 		}
 	}
 	return &Client{
@@ -95,18 +97,22 @@ func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *
 	}
 }
 
+// Get performs a GET request and unmarshals the JSON response into result.
 func (c *Client) Get(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodGet, path, nil, result)
 }
 
+// Post performs a POST request with a JSON body and unmarshals the JSON response into result.
 func (c *Client) Post(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, http.MethodPost, path, body, result)
 }
 
+// Put performs a PUT request with a JSON body and unmarshals the JSON response into result.
 func (c *Client) Put(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, http.MethodPut, path, body, result)
 }
 
+// Delete performs a DELETE request and unmarshals the JSON response into result.
 func (c *Client) Delete(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodDelete, path, nil, result)
 }

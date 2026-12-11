@@ -11,10 +11,10 @@ import (
 	"strconv"
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
+	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/config"
 	"huawei.com/devbridge/internal/i18n"
-
-	"github.com/spf13/cobra"
 )
 
 // TunnelNotFoundCode is the "tunnel not found" error code agreed with the server.
@@ -83,7 +83,7 @@ var createCmd = &cobra.Command{
 			}
 			return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Tunnel.CreateFailed), err)
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.ID},
 			{i18n.T(i18n.Msg.Tunnel.Name), result.Name},
 			{i18n.T(i18n.Msg.Tunnel.Description), result.Description},
@@ -111,7 +111,7 @@ var showCmd = &cobra.Command{
 		if result.Status != nil {
 			status = *result.Status
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.ID},
 			{i18n.T(i18n.Msg.Tunnel.Name), result.Name},
 			{i18n.T(i18n.Msg.Tunnel.TunnelExpiration), formatTunnelRemaining(int64(result.TunnelExpiration))},
@@ -218,7 +218,7 @@ var tokenCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.TunnelID},
 			{i18n.T(i18n.Msg.Tunnel.Scope), result.Scope},
 			{i18n.T(i18n.Msg.Tunnel.Token), result.Token},

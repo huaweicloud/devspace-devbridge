@@ -25,6 +25,9 @@ import (
 // package-level constants so Host and Connect cannot drift apart.
 const (
 	keepAliveIntervalSeconds = 10              // SSH keepalive interval (seconds)
+	wsMaxHandshakeRetries    = 5               // WebSocket handshake retry attempts per session
+	hostForwardingTimeout    = 3 * time.Second // wait for host-side forwardings
+	connectForwardingTimeout = 2 * time.Second // wait for connect-side forwardings
 	keyRotationThreshold     = 0               // disable key rotation (host key is process-wide)
 	keepAliveFailThreshold   = 5               // consecutive keepalive failures before forcing reconnect
 	gatewayPortTimeout       = 5 * time.Second // wait for the gateway port notification
@@ -150,7 +153,7 @@ func newHostSessionDiagnostics() *hostSessionDiagnostics {
 	return &hostSessionDiagnostics{disconnected: make(chan struct{}, 1)}
 }
 
-func (d *Devbridge) runHostSession(ctx context.Context, params sessionParams, onReady func([]int)) (connected bool, err error) {
+func (d *Devbridge) runHostSession(ctx context.Context, params sessionParams, onReady func([]int)) (bool, error) {
 	outerSession, netConn, err := d.connectOuterSession(ctx, params)
 	if err != nil {
 		return false, err
@@ -183,8 +186,11 @@ func (d *Devbridge) runHostSession(ctx context.Context, params sessionParams, on
 	return d.waitSessionEnd(ctx, outerSession, params.tunnelID, diag)
 }
 
-func (d *Devbridge) connectOuterSession(ctx context.Context, params sessionParams) (*ssh.ClientSession, net.Conn, error) {
-	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost, params.header, params.subprotocols, 5)
+func (d *Devbridge) connectOuterSession(
+	ctx context.Context, params sessionParams,
+) (*ssh.ClientSession, net.Conn, error) {
+	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost,
+		params.header, params.subprotocols, wsMaxHandshakeRetries)
 	if err != nil {
 		if errors.Is(err, ErrDuplicateHost) {
 			return nil, nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgOuterSSHFailed), err)
@@ -207,7 +213,9 @@ func (d *Devbridge) connectOuterSession(ctx context.Context, params sessionParam
 	return outerSession, netConn, nil
 }
 
-func (d *Devbridge) installSessionCallbacks(outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics) {
+func (d *Devbridge) installSessionCallbacks(
+	outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics,
+) {
 	outerSession.OnDisconnected = func() {
 		select {
 		case diag.disconnected <- struct{}{}:
@@ -226,13 +234,18 @@ func (d *Devbridge) installSessionCallbacks(outerSession *ssh.ClientSession, tun
 	}
 	outerSession.OnKeepAliveFailed = func(count int) {
 		if count >= keepAliveFailThreshold {
-			d.logger.Error(fmt.Sprintf("keepalive failed %d times, forcing reconnect", keepAliveFailThreshold), "tunnelID", tunnelID)
+			d.logger.Error(
+				fmt.Sprintf("keepalive failed %d times, forcing reconnect", keepAliveFailThreshold),
+				"tunnelID", tunnelID)
 			_ = outerSession.Close()
 		}
 	}
 }
 
-func (d *Devbridge) waitForGatewayPorts(ctx context.Context, outerSession *ssh.ClientSession, tunnelID string, pn *portNotifier, diag *hostSessionDiagnostics) error {
+func (d *Devbridge) waitForGatewayPorts(
+	ctx context.Context, outerSession *ssh.ClientSession, tunnelID string,
+	pn *portNotifier, diag *hostSessionDiagnostics,
+) error {
 	select {
 	case <-pn.ready:
 	case <-ctx.Done():
@@ -268,7 +281,9 @@ func (d *Devbridge) reportReady(tunnelID string, ports []int, onReady func([]int
 	}
 }
 
-func (d *Devbridge) waitSessionEnd(ctx context.Context, outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics) (bool, error) {
+func (d *Devbridge) waitSessionEnd(
+	ctx context.Context, outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics,
+) (bool, error) {
 	for {
 		select {
 		case <-diag.disconnected:
@@ -309,7 +324,9 @@ func newPortNotifier() *portNotifier {
 	return &portNotifier{ready: make(chan struct{})}
 }
 
-func (d *Devbridge) startHostAcceptLoop(ctx context.Context, outerSession *ssh.ClientSession, ports []int, pn *portNotifier) {
+func (d *Devbridge) startHostAcceptLoop(
+	ctx context.Context, outerSession *ssh.ClientSession, ports []int, pn *portNotifier,
+) {
 	for {
 		channel, err := outerSession.AcceptChannel(ctx)
 		if err != nil {
@@ -351,8 +368,8 @@ func (d *Devbridge) startHostAcceptLoop(ctx context.Context, outerSession *ssh.C
 // notification. When isNotif is false it returns the stream already wrapping the
 // channel so the caller can forward any buffered bytes as data without losing them.
 // When isNotif is true the notification has been consumed and the stream closed.
-func readPortNotification(channel *ssh.Channel) (stream *ssh.Stream, ports []int, isNotif bool) {
-	stream = ssh.NewStream(channel)
+func readPortNotification(channel *ssh.Channel) (*ssh.Stream, []int, bool) {
+	stream := ssh.NewStream(channel)
 	buf := make([]byte, 4096)
 	n, err := readWithTimeout(stream, buf, portNotificationReadTimeout)
 	if err != nil {
@@ -362,7 +379,7 @@ func readPortNotification(channel *ssh.Channel) (stream *ssh.Stream, ports []int
 		_ = stream.Close()
 		return nil, nil, false
 	}
-	ports, isNotif = parsePortNotification(buf[:n])
+	ports, isNotif := parsePortNotification(buf[:n])
 	if isNotif {
 		_ = stream.Close()
 		return nil, ports, true
@@ -382,7 +399,7 @@ func readWithTimeout(r io.Reader, buf []byte, timeout time.Duration) (int, error
 	ch := make(chan result, 1)
 	go func() {
 		n, err := r.Read(buf)
-		ch <- result{n, err}
+		ch <- result{n: n, err: err}
 	}()
 	select {
 	case res := <-ch:

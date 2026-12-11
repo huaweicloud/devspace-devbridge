@@ -2,6 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
+// Package netutil contains network helpers such as tunnel connectivity probing.
 package netutil
 
 import (

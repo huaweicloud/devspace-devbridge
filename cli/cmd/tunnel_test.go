@@ -55,7 +55,7 @@ func loadDefaultTunnelOpt(t *testing.T) string {
 // status (default 200).
 func newDeleteAllTestServer(t *testing.T, statuses ...int) (*httptest.Server, *[]int) {
 	t.Helper()
-	calls := []int{}
+	var calls []int
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/tunnels", func(w http.ResponseWriter, r *http.Request) {
 		calls = append(calls, 1)

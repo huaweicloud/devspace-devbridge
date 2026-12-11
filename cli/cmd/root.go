@@ -9,16 +9,25 @@ import (
 	"log/slog"
 	"os"
 
+	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/i18n"
 	"huawei.com/devbridge/internal/updater"
-
-	"github.com/spf13/cobra"
 )
 
+// Port range bounds shared by command-level validation.
+const (
+	minPort = 1
+	maxPort = 65535
+)
+
+// verbose enables debug-level logging when the --verbose flag is set.
 var verbose bool
 
+// version is the CLI version, overridden at build time via ldflags.
 var version = "dev"
 
+// RootCmd is the top-level devbridge command that all subcommands attach to.
 var RootCmd = &cobra.Command{
 	Use:   "devbridge",
 	Short: i18n.T(i18n.Msg.Common.VersionInfo),

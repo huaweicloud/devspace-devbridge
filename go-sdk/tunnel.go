@@ -13,10 +13,12 @@ import (
 
 // REST API path patterns for tunnel management.
 const (
-	tunnelsPath     = apiVersionPrefix + "/tunnels"
-	tunnelPath      = apiVersionPrefix + "/tunnels/%s"
-	tunnelTokenPath = apiVersionPrefix + "/tunnels/%s/token?scope=%s"
-	limitsPath      = apiVersionPrefix + "/limits"
+	minExpiration      = 1   // minimum tunnel expiration (hours)
+	maxExpirationHours = 720 // maximum tunnel expiration (hours, 30 days)
+	tunnelsPath        = apiVersionPrefix + "/tunnels"
+	tunnelPath         = apiVersionPrefix + "/tunnels/%s"
+	tunnelTokenPath    = apiVersionPrefix + "/tunnels/%s/token?scope=%s"
+	limitsPath         = apiVersionPrefix + "/limits"
 )
 
 // CreateTunnel creates a tunnel; a nil expiration uses the default 72-hour validity.
@@ -34,7 +36,7 @@ func (d *Devbridge) CreateTunnel(ctx context.Context, name, description string, 
 		ClusterID:   DefaultClusterID,
 	}
 	if expiration != nil {
-		if *expiration < 1 || *expiration > 720 {
+		if *expiration < minExpiration || *expiration > maxExpirationHours {
 			return nil, fmt.Errorf(i18n.T(i18n.MsgInvalidExpiration), *expiration)
 		}
 		req.Expiration = *expiration
@@ -69,7 +71,9 @@ func (d *Devbridge) ShowTunnel(ctx context.Context, tunnelID string) (*TunnelDet
 }
 
 // UpdateTunnel updates a tunnel; only non-nil fields are modified.
-func (d *Devbridge) UpdateTunnel(ctx context.Context, tunnelID string, name, description *string, expiration *int) error {
+func (d *Devbridge) UpdateTunnel(
+	ctx context.Context, tunnelID string, name, description *string, expiration *int,
+) error {
 	if err := validateTunnelID(tunnelID); err != nil {
 		return err
 	}
@@ -88,7 +92,7 @@ func (d *Devbridge) UpdateTunnel(ctx context.Context, tunnelID string, name, des
 		req.Description = description
 	}
 	if expiration != nil {
-		if *expiration < 1 || *expiration > 720 {
+		if *expiration < minExpiration || *expiration > maxExpirationHours {
 			return fmt.Errorf(i18n.T(i18n.MsgInvalidExpiration), *expiration)
 		}
 		req.Expiration = expiration

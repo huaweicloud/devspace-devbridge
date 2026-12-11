@@ -26,6 +26,10 @@ import (
 
 const (
 	subprotocolDevBridge = "devbridge-v1"
+
+	// Dial timing: handshake timeout and the cap on retry backoff.
+	dialHandshakeTimeout = 30 * time.Second
+	dialRetryMaxDelay    = 30 * time.Second
 	relayChannelType     = "relay"
 
 	// Application close codes (RFC 6455 private range 4000-4999) sent by the
@@ -76,8 +80,11 @@ func buildWSHeader(jwtToken, apiKey string, extra http.Header) (http.Header, []s
 }
 
 // dialWebSocket establishes a WebSocket connection, converts it to a net.Conn, and retries with backoff.
-func (d *Devbridge) dialWebSocket(ctx context.Context, wsURL, sniHost string, header http.Header, subprotocols []string, maxRetries int) (net.Conn, error) {
-	dialCtx, dialCancel := context.WithTimeout(ctx, 30*time.Second)
+func (d *Devbridge) dialWebSocket(
+	ctx context.Context, wsURL, sniHost string, header http.Header,
+	subprotocols []string, maxRetries int,
+) (net.Conn, error) {
+	dialCtx, dialCancel := context.WithTimeout(ctx, dialHandshakeTimeout)
 	defer dialCancel()
 
 	conn, err := d.dialWithRetry(dialCtx, wsURL, &websocket.DialOptions{
@@ -111,9 +118,11 @@ func (d *Devbridge) getWSHTTPClient(sniHost string) *http.Client {
 }
 
 // dialWithRetry dials the WebSocket with exponential backoff and retries.
-func (d *Devbridge) dialWithRetry(ctx context.Context, url string, opts *websocket.DialOptions, maxRetries int) (*websocket.Conn, error) {
+func (d *Devbridge) dialWithRetry(
+	ctx context.Context, url string, opts *websocket.DialOptions, maxRetries int,
+) (*websocket.Conn, error) {
 	const baseDelay = 1 * time.Second
-	const maxDelay = 30 * time.Second
+	const maxDelay = dialRetryMaxDelay // retry backoff cap (see dialRetryMaxDelay)
 
 	var lastErr error
 	var lastResp *http.Response

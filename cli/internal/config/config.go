@@ -15,16 +15,24 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
+// DefaultServerDomain is the default devbridge REST API base URL.
 var DefaultServerDomain = "https://bridge.developer.myhuaweicloud.com"
 
 // RelayControllerPath is the REST API path prefix for the relay controller.
 // /v1: new-style API path (open-api-inner and relay-controller segments removed).
 const RelayControllerPath = "/v1"
 
+// Config file and directory permissions: owner-only access for the
+// credential-bearing config file and its directory.
+const (
+	dirPerm  os.FileMode = 0o700
+	filePerm os.FileMode = 0o600
+)
+
 var errKeyNotFound = errors.New(i18n.T(i18n.Msg.Config.KeyNotFound))
 
 var (
-	configMu sync.Mutex
+	fileMu sync.Mutex
 )
 
 func configPath() (string, error) {
@@ -35,6 +43,7 @@ func configPath() (string, error) {
 	return filepath.Join(home, ".huawei", "devbridge", "config.yaml"), nil
 }
 
+// Load reads the CLI config file, returning an empty map when it is missing.
 func Load() (map[string]any, error) {
 	path, err := configPath()
 	if err != nil {
@@ -57,33 +66,34 @@ func Load() (map[string]any, error) {
 	return cfg, nil
 }
 
+// Save atomically writes the CLI config file.
 func Save(cfg map[string]any) error {
-	configMu.Lock()
-	defer configMu.Unlock()
+	fileMu.Lock()
+	defer fileMu.Unlock()
 
 	path, err := configPath()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return err
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := os.Chmod(dir, dirPerm); err != nil {
 		return err
 	}
 
 	if len(cfg) == 0 {
-		return os.WriteFile(path, nil, 0o600)
+		return os.WriteFile(path, nil, filePerm)
 	}
 	data, err := yaml.Marshal(cfg)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := os.WriteFile(path, data, filePerm); err != nil {
 		return err
 	}
-	return os.Chmod(path, 0o600)
+	return os.Chmod(path, filePerm)
 }
 
 func get(key string) (any, bool) {
