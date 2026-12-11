@@ -249,7 +249,11 @@ func parseSSHCloseError(err error) error {
 		// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops.
 		case "too many concurrent connections":
 			return ErrQuotaExceeded
+		default:
+			// Unknown reason under 1008: keep the raw close error.
 		}
+	default:
+		// Unknown close code: keep the raw close error.
 	}
 	return err
 }

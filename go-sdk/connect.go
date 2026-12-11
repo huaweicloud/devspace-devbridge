@@ -101,7 +101,7 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding)) (connected bool, err error) {
 	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost, params.header, params.subprotocols, 5)
 	if err != nil {
-		return false, fmt.Errorf("WebSocket connection failed: %w", err)
+		return false, fmt.Errorf("websocket connection failed: %w", err)
 	}
 
 	config := ssh.NewNoSecurityConfig()
