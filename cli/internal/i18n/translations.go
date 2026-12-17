@@ -8,6 +8,7 @@ func init() {
 	registerCommonMessages()
 	registerAuthMessages()
 	registerTunnelMessages()
+	registerTunnelValidationMessages()
 	registerPortMessages()
 	registerLimitsMessages()
 	registerEchoMessages()
@@ -129,6 +130,11 @@ func registerTunnelMessages() {
 		ZH: "令牌范围, 选项: host, connect (必填)",
 		EN: "Token scope, options: host, connect (required)",
 	}
+}
+
+// registerTunnelValidationMessages loads the tunnel validation/error
+// message group (the second half of the tunnel strings).
+func registerTunnelValidationMessages() {
 	Msg.Tunnel.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
 	Msg.Tunnel.ConfirmDeleteAll = Message{
 		ZH: "将删除账号下所有隧道，此操作不可恢复。确认删除？[y/N] ",

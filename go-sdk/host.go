@@ -78,30 +78,6 @@ func ensureHostKey() error {
 //  2. Establish an SSH session over the WebSocket
 //  3. Accept relay channels and create an inner SSH session for each
 //  4. Forward traffic from the remote side to the local port
-//
-// hostAbortDecision returns true when the reconnect loop must stop instead of
-// retrying: duplicate host before the first connection, gateway rejection
-// (quota/tunnel), or failed authentication (retrying cannot fix those).
-// everConnected reports whether the session was connected at least once.
-func (d *Devbridge) hostAbortDecision(tunnelID string, everConnected bool) func(error) bool {
-	return func(err error) bool {
-		if errors.Is(err, ErrDuplicateHost) && !everConnected {
-			d.logger.Debug("duplicate host, tunnel already has a listener", "tunnelID", tunnelID)
-			return true
-		}
-		if gatewayRejectedError(err) {
-			d.logger.Debug("connection rejected by gateway", "tunnelID", tunnelID, "err", err)
-			return true
-		}
-		// Expired/invalid credentials cannot be fixed by retrying: abort immediately.
-		if errors.Is(err, ErrAuthFailed) {
-			d.logger.Debug("authentication failed, not retrying", "tunnelID", tunnelID, "err", err)
-			return true
-		}
-		return false
-	}
-}
-
 func (d *Devbridge) Host(ctx context.Context, cfg HostConfig) error {
 	if err := ensureHostKey(); err != nil {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.MsgHostKeyFailed), err)
@@ -147,6 +123,29 @@ func (d *Devbridge) Host(ctx context.Context, cfg HostConfig) error {
 			everConnected = true
 		},
 	})
+}
+
+// hostAbortDecision returns true when the reconnect loop must stop instead of
+// retrying: duplicate host before the first connection, gateway rejection
+// (quota/tunnel), or failed authentication (retrying cannot fix those).
+// everConnected reports whether the session was connected at least once.
+func (d *Devbridge) hostAbortDecision(tunnelID string, everConnected bool) func(error) bool {
+	return func(err error) bool {
+		if errors.Is(err, ErrDuplicateHost) && !everConnected {
+			d.logger.Debug("duplicate host, tunnel already has a listener", "tunnelID", tunnelID)
+			return true
+		}
+		if gatewayRejectedError(err) {
+			d.logger.Debug("connection rejected by gateway", "tunnelID", tunnelID, "err", err)
+			return true
+		}
+		// Expired/invalid credentials cannot be fixed by retrying: abort immediately.
+		if errors.Is(err, ErrAuthFailed) {
+			d.logger.Debug("authentication failed, not retrying", "tunnelID", tunnelID, "err", err)
+			return true
+		}
+		return false
+	}
 }
 
 // hostSessionDiagnostics holds a host session's shutdown state: a one-shot
@@ -349,14 +348,13 @@ func newPortNotifier() *portNotifier {
 // as normal data without losing anything.
 func (d *Devbridge) maybeConsumePortNotification(
 	channel *ssh.Channel, ports []int, pn *portNotifier,
-) (stream *ssh.Stream, consumed bool) {
+) (*ssh.Stream, bool) {
 	if pn.received.Load() {
 		return nil, false
 	}
 	// Only the first relay channel can be the notification; any later one is
 	// normal data.
-	var notifPorts []int
-	stream, notifPorts, consumed = readPortNotification(channel)
+	stream, notifPorts, consumed := readPortNotification(channel)
 	if !consumed {
 		return stream, false
 	}

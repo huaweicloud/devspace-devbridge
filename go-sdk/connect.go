@@ -98,12 +98,16 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 	})
 }
 
-func (d *Devbridge) runConnectSession(
-	ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding),
-) (bool, error) {
+// connectSSHSession dials the WebSocket and drives the SSH client handshake
+// on top of it, wiring the listener factory into the port-forwarding service.
+// It returns the live session (the caller must close it) and reports whether
+// the underlying net.Conn is still open on error (false: already closed).
+func (d *Devbridge) connectSSHSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory,
+) (*ssh.ClientSession, error) {
 	netConn, err := d.dialWebSocket(ctx, params, wsMaxHandshakeRetries)
 	if err != nil {
-		return false, fmt.Errorf("websocket connection failed: %w", err)
+		return nil, fmt.Errorf("websocket connection failed: %w", err)
 	}
 
 	config := ssh.NewNoSecurityConfig()
@@ -121,7 +125,7 @@ func (d *Devbridge) runConnectSession(
 	pfs := tcp.GetPortForwardingService(&session.Session)
 	if pfs == nil {
 		closeConn(d, netConn)
-		return false, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
+		return nil, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
 	}
 	factory.reset()
 	pfs.ListenerFactory = factory
@@ -129,8 +133,23 @@ func (d *Devbridge) runConnectSession(
 	if err = session.Connect(ctx, netConn); err != nil {
 		err = parseSSHCloseError(err)
 		closeConn(d, netConn)
-		return false, fmt.Errorf("SSH client connect failed: %w", err)
+		return nil, fmt.Errorf("SSH client connect failed: %w", err)
 	}
+	return session, nil
+}
+
+func (d *Devbridge) runConnectSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding),
+) (bool, error) {
+	session, err := d.connectSSHSession(ctx, params, factory)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			d.logger.Debug("ssh session close failed", "err", err)
+		}
+	}()
 	// The session is connected from here on; later failures still report
 	// connected=true so the reconnect loop keeps retrying with fresh state.
 	d.statusf(i18n.T(i18n.MsgConnectedToTunnel), params.tunnelID)

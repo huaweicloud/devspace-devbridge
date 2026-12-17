@@ -76,10 +76,10 @@ type Client struct {
 	Logger  *slog.Logger
 }
 
-// New creates an HTTP client. When httpClient is nil a default client with a
-// 30s timeout is created; otherwise the caller-provided client is used.
 const apiRequestTimeout = 30 * time.Second // overall REST request timeout
 
+// New creates an HTTP client. When httpClient is nil a default client with a
+// 30s timeout is created; otherwise the caller-provided client is used.
 func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *Client {
 	if logger == nil {
 		logger = slog.Default()

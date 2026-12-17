@@ -39,6 +39,8 @@ func DisplayWidth(s string) int {
 	return width
 }
 
+// PadRight pads s with spaces on the right until it occupies the given
+// display width, accounting for wide (CJK) runes.
 func PadRight(s string, displayWidth int) string {
 	current := DisplayWidth(s)
 	if current >= displayWidth {

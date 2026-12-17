@@ -45,6 +45,8 @@ func userAgent(version string) string {
 // API base URL and gateway address come from CLI config and ldflags-injected values.
 const apiRequestTimeout = 30 * time.Second // REST API request timeout
 
+// NewClient builds a Devbridge SDK client targeting the default server
+// domain with the given API key and CLI version.
 func NewClient(apiKey, version string) *devbridge.Devbridge {
 	cfg := devbridge.Config{
 		APIBaseURL:  DefaultServerDomain,

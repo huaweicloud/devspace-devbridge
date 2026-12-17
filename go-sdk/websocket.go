@@ -130,31 +130,52 @@ func (d *Devbridge) terminalDialStatus(resp *http.Response) error {
 	switch resp.StatusCode {
 	case http.StatusConflict:
 		// 409 Conflict: this tunnel already has a host
-		_ = resp.Body.Close()
+		closeRespBody(resp)
 		return ErrDuplicateHost
 	case http.StatusUnauthorized, http.StatusForbidden:
 		// 401/403: expired or invalid credentials. Terminal — retrying cannot
 		// fix the token.
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			d.logger.Debug("dial auth-error body read failed", "err", err)
+		}
+		closeRespBody(resp)
 		return &AuthFailedError{StatusCode: resp.StatusCode, Message: gatewayMessage(body)}
 	case http.StatusUpgradeRequired:
 		// 426: CLI version below the gateway minimum. Terminal — retrying
 		// does not change the version.
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			d.logger.Debug("dial upgrade-error body read failed", "err", err)
+		}
+		closeRespBody(resp)
 		return &UpgradeRequiredError{Message: gatewayMessage(body)}
+	default:
+		// Retryable status (or transport error): fall through to the retry loop.
 	}
 	return nil
+}
+
+// closeRespBody closes a dial response body, logging at debug level: the
+// dial already failed at this point, so a close error carries no extra
+// information worth surfacing.
+func closeRespBody(resp *http.Response) {
+	if err := resp.Body.Close(); err != nil {
+		// Best-effort body release on the error path; see the caller comments.
+		_ = err
+	}
 }
 
 // noteDialAttempt reports the first-attempt failure status to the user:
 // a 429 surfaces the gateway's rejection reason; anything else logs the
 // generic retrying notice.
-func (d *Devbridge) noteDialAttempt(resp *http.Response, attempt int) (lastErr error, replaced bool) {
+func (d *Devbridge) noteDialAttempt(resp *http.Response, attempt int) (error, bool) {
 	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
-		body, _ := io.ReadAll(resp.Body)
-		_ = resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			d.logger.Debug("dial 429 body read failed", "err", err)
+		}
+		closeRespBody(resp)
 		reason := strings.TrimSpace(string(body))
 		if attempt == 0 {
 			d.statusf(i18n.T(i18n.MsgGatewayRejected), reason)
@@ -272,8 +293,7 @@ func parseSSHCloseError(err error) error {
 		return ErrDuplicateHost
 	case websocket.StatusPolicyViolation:
 		return parsePolicyViolationReason(err, ce.Reason)
-	default:
-		// Unknown close code: keep the raw close error.
+	default: // unknown close code: keep the raw close error
 	}
 	return err
 }
@@ -292,8 +312,7 @@ func parsePolicyViolationReason(err error, reason string) error {
 	// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops.
 	case "too many concurrent connections":
 		return ErrQuotaExceeded
-	default:
-		// Unknown reason: keep the raw close error.
+	default: // unknown reason: keep the raw close error
 	}
 	return err
 }

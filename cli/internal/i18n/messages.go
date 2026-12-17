@@ -17,6 +17,7 @@ type Messages struct {
 	Connect ConnectMessages
 }
 
+// ConnectMessages holds the host/connect command strings.
 type ConnectMessages struct {
 	HostShort             Message
 	ConnectShort          Message
@@ -41,6 +42,7 @@ type ConnectMessages struct {
 	TokenModePortsNote    Message
 }
 
+// AuthMessages holds the login/logout status strings.
 type AuthMessages struct {
 	LoginSuccess        Message
 	LogoutSuccess       Message
@@ -67,6 +69,7 @@ type AuthMessages struct {
 	LoadConfigFailed    Message
 }
 
+// TunnelMessages holds the tunnel management strings.
 type TunnelMessages struct {
 	TunnelID              Message
 	TunnelExpiration      Message
@@ -110,6 +113,7 @@ type TunnelMessages struct {
 	ConfirmNonInteractive Message
 }
 
+// PortMessages holds the port management strings.
 type PortMessages struct {
 	Protocol              Message
 	AllowAnonymous        Message
@@ -136,6 +140,7 @@ type PortMessages struct {
 	DeleteFailed          Message
 }
 
+// CommonMessages holds strings shared across commands.
 type CommonMessages struct {
 	VersionInfo         Message
 	Day                 Message
@@ -153,6 +158,7 @@ type CommonMessages struct {
 	UpgradeRequiredHint Message
 }
 
+// LimitsMessages holds the quota display strings.
 type LimitsMessages struct {
 	LimitsShort                     Message
 	ActiveTunnels                   Message
@@ -167,6 +173,7 @@ type LimitsMessages struct {
 	MaxTunnelBandwidth              Message
 }
 
+// EchoMessages holds the echo diagnostics strings.
 type EchoMessages struct {
 	EchoStarted            Message
 	EchoShort              Message
@@ -182,6 +189,7 @@ type EchoMessages struct {
 	IntervalMustBePositive Message
 }
 
+// PingMessages holds the connectivity probe strings.
 type PingMessages struct {
 	PingShort      Message
 	Disconnected   Message
@@ -190,9 +198,11 @@ type PingMessages struct {
 	ServiceError   Message
 }
 
+// ConfigMessages holds the config command strings.
 type ConfigMessages struct {
 	NoDefaultTunnel Message
 	KeyNotFound     Message
 }
 
+// Msg is the single message registry filled by the translations.go init.
 var Msg Messages

@@ -134,7 +134,7 @@ func createTunnelForPorts(client *devbridge.Devbridge, cmd *cobra.Command, ports
 	return tunnelID, nil
 }
 
-func resolveHostTunnelPorts(cmd *cobra.Command, args []string) (tunnelID string, ports []int, err error) {
+func resolveHostTunnelPorts(cmd *cobra.Command, args []string) (string, []int, error) {
 	client := newSDKClient()
 
 	if len(args) > 0 && args[0] != "" {

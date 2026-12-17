@@ -124,7 +124,11 @@ func runDeleteAll(t *testing.T, yes, tty bool, answer string) (string, error) {
 	err = func() error {
 		// Best-effort pipe teardown: a close failure here would only affect
 		// output capture in this test, which the ReadFrom below still drains.
-		defer func() { _ = w.Close() }()
+		defer func() {
+			if err := w.Close(); err != nil {
+				t.Logf("pipe write end close failed: %v", err)
+			}
+		}()
 		runErr := deleteAllCmd.RunE(deleteAllCmd, nil)
 		os.Stdout = oldStdout
 		if err := w.Close(); err != nil {

@@ -16,6 +16,7 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
+// PingResult is the outcome of a single URI probe.
 type PingResult struct {
 	StatusText string
 	Latency    time.Duration
@@ -38,6 +39,8 @@ var pingClient = &http.Client{
 	},
 }
 
+// PingURI probes the URI with the given timeout and classifies the result:
+// served-by-tunnel success, gateway/service error, or transport failure.
 func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingResult {
 	result := &PingResult{}
 	start := time.Now()

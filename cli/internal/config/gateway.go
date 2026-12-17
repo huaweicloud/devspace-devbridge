@@ -37,8 +37,7 @@ func ResolveGatewayHost(apiKey string) string {
 		return DevboxHost
 	case strings.HasPrefix(apiKey, "devbridge_"):
 		return DevbridgeHost
-	default:
-		// Unknown key scopes fall back to the generic gateway host.
+	default: // unknown key scopes fall back to the generic gateway host
 	}
 	return ServerHost
 }

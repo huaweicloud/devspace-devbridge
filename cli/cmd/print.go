@@ -45,10 +45,11 @@ func computeColumnWidths(headers []string, rows [][]string) []int {
 	}
 	for _, row := range rows {
 		for i, cell := range row {
-			if i < len(colWidths) {
-				if w := i18n.DisplayWidth(cell); w > colWidths[i] {
-					colWidths[i] = w
-				}
+			if i >= len(colWidths) {
+				continue
+			}
+			if w := i18n.DisplayWidth(cell); w > colWidths[i] {
+				colWidths[i] = w
 			}
 		}
 	}
