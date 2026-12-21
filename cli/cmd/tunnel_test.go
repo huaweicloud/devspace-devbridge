@@ -192,7 +192,7 @@ func TestDeleteAllNonTTYWithoutYesRefuses(t *testing.T) {
 	if err == nil {
 		t.Fatal("delete-all without --yes in non-TTY should fail")
 	}
-	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Tunnel.ConfirmNonInteractive)) {
+	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.ConfirmNonInteractive)) {
 		t.Errorf("error should mention --yes / non-interactive, got: %v", err)
 	}
 	if got := len(*calls); got != 0 {
@@ -264,7 +264,7 @@ func TestDeleteAllTTYConfirmDeclined(t *testing.T) {
 	if err == nil {
 		t.Fatal("delete-all with n answer should abort")
 	}
-	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Tunnel.DeleteAborted)) {
+	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.DeleteAborted)) {
 		t.Errorf("error should say aborted, got: %v", err)
 	}
 	if got := len(*calls); got != 0 {
@@ -337,7 +337,7 @@ func TestConfirmOrAbortNonTTYErrors(t *testing.T) {
 	if err == nil {
 		t.Fatal("non-TTY without --yes should error")
 	}
-	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Tunnel.ConfirmNonInteractive)) {
+	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.ConfirmNonInteractive)) {
 		t.Errorf("error should mention --yes, got: %v", err)
 	}
 }
@@ -360,7 +360,7 @@ func TestConfirmOrAbortTTYDeclines(t *testing.T) {
 		if err == nil {
 			t.Fatalf("answer %q should abort", answer)
 		}
-		if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Tunnel.DeleteAborted)) {
+		if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.DeleteAborted)) {
 			t.Errorf("answer %q: error should say aborted, got %v", answer, err)
 		}
 	}

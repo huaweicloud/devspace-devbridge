@@ -107,11 +107,8 @@ type TunnelMessages struct {
 	FlagExpiration        Message
 	FlagName              Message
 	FlagScope             Message
-	FlagYes               Message
 	ConfirmDelete         Message
 	ConfirmDeleteAll      Message
-	DeleteAborted         Message
-	ConfirmNonInteractive Message
 }
 
 // PortMessages holds the port management strings.
@@ -139,24 +136,29 @@ type PortMessages struct {
 	InvalidProtocol       Message
 	AddFailed             Message
 	DeleteFailed          Message
+	ConfirmDeletePort     Message
 }
 
 // CommonMessages holds strings shared across commands.
 type CommonMessages struct {
-	VersionInfo         Message
-	Day                 Message
-	Days                Message
-	Hour                Message
-	Hours               Message
-	Expired             Message
-	AuthCommands        Message
-	FlagAPIKey          Message
-	FlagVerbose         Message
-	FlagEchoPort        Message
-	FlagInterface       Message
-	FlagPingInterval    Message
-	UpdateLabel         Message
-	UpgradeRequiredHint Message
+	VersionInfo           Message
+	Day                   Message
+	Days                  Message
+	Hour                  Message
+	Hours                 Message
+	Expired               Message
+	AuthCommands          Message
+	FlagAPIKey            Message
+	FlagVerbose           Message
+	FlagEchoPort          Message
+	FlagInterface         Message
+	FlagPingInterval      Message
+	FlagPingCount         Message
+	UpdateLabel           Message
+	UpgradeRequiredHint   Message
+	FlagYes               Message
+	ConfirmNonInteractive Message
+	DeleteAborted         Message
 }
 
 // LimitsMessages holds the quota display strings.
@@ -186,8 +188,12 @@ type EchoMessages struct {
 	Headers                Message
 	PingResultOK           Message
 	PingResultErr          Message
+	PingFailedSummary      Message
+	PingCompletedSummary   Message
 	InvalidPortNumber      Message
 	IntervalMustBePositive Message
+	InvalidPingURI         Message
+	PingCountNonNegative   Message
 }
 
 // PingMessages holds the connectivity probe strings.

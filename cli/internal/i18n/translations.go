@@ -35,11 +35,15 @@ func registerCommonMessages() {
 	}
 	Msg.Common.FlagInterface = Message{ZH: "本地接口地址", EN: "Local interface address"}
 	Msg.Common.FlagPingInterval = Message{ZH: "消息间隔(毫秒)", EN: "Interval between messages in ms"}
+	Msg.Common.FlagPingCount = Message{ZH: "探测次数（0 表示持续探测直到被中断）", EN: "Number of probes (0 means probe until interrupted)"}
 	Msg.Common.UpdateLabel = Message{ZH: "更新方式：", EN: "Update:"}
 	Msg.Common.UpgradeRequiredHint = Message{
 		ZH: "当前 CLI 版本过低，请升级后重试",
 		EN: "your CLI version is too old, please upgrade and retry",
 	}
+	Msg.Common.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
+	Msg.Common.ConfirmNonInteractive = Message{ZH: "非交互环境无法确认，请加 --yes 参数后重试", EN: "cannot confirm in a non-interactive environment; re-run with --yes"}
+	Msg.Common.DeleteAborted = Message{ZH: "已取消操作，未执行删除", EN: "Operation aborted, nothing was deleted"}
 }
 
 // registerAuthMessages loads its message group into Msg.
@@ -135,7 +139,6 @@ func registerTunnelMessages() {
 // registerTunnelValidationMessages loads the tunnel validation/error
 // message group (the second half of the tunnel strings).
 func registerTunnelValidationMessages() {
-	Msg.Tunnel.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
 	Msg.Tunnel.ConfirmDelete = Message{
 		ZH: "将删除隧道 %s，此操作不可恢复。确认删除？[y/N] ",
 		EN: "This will delete tunnel %s and cannot be undone. Continue? [y/N] ",
@@ -143,11 +146,6 @@ func registerTunnelValidationMessages() {
 	Msg.Tunnel.ConfirmDeleteAll = Message{
 		ZH: "将删除账号下所有隧道，此操作不可恢复。确认删除？[y/N] ",
 		EN: "This will delete ALL tunnels under your account and cannot be undone. Continue? [y/N] ",
-	}
-	Msg.Tunnel.DeleteAborted = Message{ZH: "已取消操作，未删除任何隧道", EN: "Operation aborted, no tunnels deleted"}
-	Msg.Tunnel.ConfirmNonInteractive = Message{
-		ZH: "非交互环境无法确认，请加 --yes 参数跳过确认",
-		EN: "cannot confirm deletion in a non-interactive environment; re-run with --yes",
 	}
 }
 
@@ -182,7 +180,7 @@ func registerPortMessages() {
 	}
 	Msg.Port.AddFailed = Message{ZH: "添加端口 %d 失败: %w", EN: "failed to add port %d: %w"}
 	Msg.Port.DeleteFailed = Message{ZH: "删除端口 %d 失败: %w", EN: "failed to delete port %d: %w"}
-
+	Msg.Port.ConfirmDeletePort = Message{ZH: "删除端口 %d（隧道 %s）？此操作不可恢复，确认删除？[y/N] ", EN: "Delete port %d from tunnel %s? This action cannot be undone. Continue? [y/N] "}
 }
 
 // registerLimitsMessages loads its message group into Msg.
@@ -233,11 +231,15 @@ func registerPingMessages() {
 func registerEchoDiagnosticsMessages() {
 	Msg.Echo.PingResultOK = Message{ZH: "HTTP %s -- %d ms\n", EN: "HTTP %s -- %d ms\n"}
 	Msg.Echo.PingResultErr = Message{ZH: "HTTP %s -- %d ms（错误: %v）\n", EN: "HTTP %s -- %d ms (err: %v)\n"}
+	Msg.Echo.PingFailedSummary = Message{ZH: "探测完成：共 %d 次，失败 %d 次", EN: "probes completed: %d total, %d failed"}
+	Msg.Echo.PingCompletedSummary = Message{ZH: "探测完成：共 %d 次，全部成功", EN: "probes completed: %d total, all succeeded"}
 	Msg.Echo.InvalidPortNumber = Message{
 		ZH: "无效端口号 %d（端口需在 1-65535 之间）",
 		EN: "invalid port number %d (port must be between 1 and 65535)",
 	}
 	Msg.Echo.IntervalMustBePositive = Message{ZH: "间隔必须为正数，当前为 %d 毫秒", EN: "interval must be positive, got %d ms"}
+	Msg.Echo.InvalidPingURI = Message{ZH: "无效 URI %q（需要包含协议和主机，例如 https://example.com）", EN: "invalid URI %q (must include scheme and host, e.g. https://example.com)"}
+	Msg.Echo.PingCountNonNegative = Message{ZH: "探测次数不能为负数，当前为 %d", EN: "probe count must not be negative, got %d"}
 
 }
 

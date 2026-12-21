@@ -108,7 +108,7 @@ func TestTunnelDeleteInteractiveDenyAborts(t *testing.T) {
 	if err == nil {
 		t.Fatal("delete after 'n' returned nil error, want abort")
 	}
-	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Tunnel.DeleteAborted)) {
+	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.DeleteAborted)) {
 		t.Errorf("error = %q, want abort message", err)
 	}
 	if got := len(*calls); got != 0 {
