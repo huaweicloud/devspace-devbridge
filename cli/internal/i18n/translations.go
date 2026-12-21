@@ -298,7 +298,7 @@ func registerConnectMessages() {
 		EN: "no tunnelID and no -p specified; either set a default tunnel (tunnel set) " +
 			"or pass -p to create a temporary tunnel",
 	}
-	Msg.Connect.CreatePortFailed = Message{ZH: "为隧道 %s 创建端口 %d 失败: %w", EN: "failed to create port %d for tunnel %s: %w"}
+	Msg.Connect.CreatePortFailed = Message{ZH: "创建端口 %d（隧道 %s）失败: %w", EN: "failed to create port %d for tunnel %s: %w"}
 	Msg.Connect.TunnelIDRequired = Message{ZH: "必须提供隧道 ID（未设置默认隧道）", EN: "tunnelID is required (no default tunnel set)"}
 	Msg.Connect.TunnelCreated = Message{ZH: "隧道创建成功: %s\n", EN: "Created tunnel: %s\n"}
 	Msg.Connect.TokenModePortsNote = Message{
