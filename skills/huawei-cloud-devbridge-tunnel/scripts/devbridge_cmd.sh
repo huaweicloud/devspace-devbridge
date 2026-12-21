@@ -124,7 +124,8 @@ _db_guess_flag_value() {
         description|desc) echo "dev-tunnel"; return 0 ;;
         expiration|expiry|ttl) echo "72"; return 0 ;;
         port|port-number|ports) echo "8080"; return 0 ;;
-        api-key)        echo "${HW_API_KEY:-}"; return 0 ;;
+        # 注意：api-key 不做猜测——把密钥拼进 argv 会暴露给 ps / /proc/<pid>/cmdline，
+        # 遇到缺失时让用户自行检查 --help 并用 HW_API_KEY 环境变量提供。
     esac
 
     # 4. 根据类型猜测
@@ -159,14 +160,36 @@ _db_find_similar_flag() {
     done
 }
 
+# 校验 tunnel ID：CLI 的隧道 ID 是 8 位小写 Base32（见 docs/guide/overview.md）。
+# 这是纵深防御——真正的注入防护来自下面的数组化调用，不做字符串拼接。
+_db_require_tunnel_id() {
+    local fn="$1"
+    local id="${2:-}"
+    if [ -z "$id" ]; then
+        echo "ERROR: db_$fn 需要 tunnel-id 参数" >&2
+        return 1
+    fi
+    if ! [[ "$id" =~ ^[a-z2-7]{8}$ ]]; then
+        echo "ERROR: db_$fn 收到非法 tunnel-id: '$id'（应为 8 位小写 Base32 字符）" >&2
+        return 1
+    fi
+    return 0
+}
+
 # 核心: 带自动恢复的命令执行器
+#
+# 用法: _db_exec_retry <subcmd> <argv...>
+#   argv 是完整的 CLI 调用参数数组（argv[0] 为 devbridge），例如：
+#     _db_exec_retry "show" devbridge show "$tunnel_id"
+# 所有执行都走 "${argv[@]}"，参数不再经过 shell 二次解析，
+# 因此 ';'、'$()'、反引号、空格都只是普通字符。
 _db_exec_retry() {
-    local subcmd="$1"
-    local cmd="$2"
+    local subcmd="$1"; shift
+    local -a argv=("$@")
 
     # 第一次执行
     local output rc
-    output=$(eval "$cmd" 2>&1)
+    output=$("${argv[@]}" 2>&1)
     rc=$?
 
     if [ $rc -eq 0 ]; then
@@ -184,11 +207,11 @@ _db_exec_retry() {
             local guessed
             guessed=$(_db_guess_flag_value "$output" "$missing")
             if [ -n "$guessed" ]; then
-                local retry_output retry_rc
-                retry_output=$(eval "$cmd --$missing $guessed" 2>&1)
-                retry_rc=$?
-                if [ $retry_rc -eq 0 ]; then echo "$retry_output"; return 0; fi
-                echo "$retry_output" >&2; return $retry_rc
+                local -a retry_argv=("${argv[@]}" "--$missing" "$guessed")
+                output=$("${retry_argv[@]}" 2>&1)
+                rc=$?
+                if [ $rc -eq 0 ]; then echo "$output"; return 0; fi
+                echo "$output" >&2; return $rc
             else
                 echo "ERROR: 新必填参数 '--$missing' 无法自动适配，请运行 'devbridge $subcmd --help' 查看选项。" >&2
                 echo "$output" >&2; return $rc
@@ -201,21 +224,61 @@ _db_exec_retry() {
         local bad_flag
         bad_flag=$(echo "$output" | grep -oP 'unknown flag: \K\S+' | head -1)
         if [ -n "$bad_flag" ]; then
-            # 先找相似 flag
-            local similar
+            # 先找相似 flag：在数组里逐个元素替换
+            local similar i replaced
             similar=$(_db_find_similar_flag "$output" "${bad_flag#--}")
             if [ -n "$similar" ] && [ "$similar" != "$bad_flag" ]; then
-                local retry_output retry_rc
-                retry_output=$(eval "${cmd//$bad_flag/$similar}" 2>&1)
-                retry_rc=$?
-                if [ $retry_rc -eq 0 ]; then echo "$retry_output"; return 0; fi
+                local -a retry_argv=("${argv[@]}")
+                replaced=0
+                for i in "${!retry_argv[@]}"; do
+                    case "${retry_argv[$i]}" in
+                        "$bad_flag"|"$bad_flag"=*)
+                            retry_argv[$i]="$similar"
+                            replaced=1
+                            break
+                            ;;
+                    esac
+                done
+                if [ "$replaced" -eq 1 ]; then
+                    output=$("${retry_argv[@]}" 2>&1)
+                    rc=$?
+                    if [ $rc -eq 0 ]; then echo "$output"; return 0; fi
+                fi
             fi
-            # 找不到相似 flag，去掉该 flag 重试
-            local retry_output retry_rc
-            retry_output=$(eval "${cmd//$bad_flag /}" 2>&1)
-            retry_rc=$?
-            if [ $retry_rc -eq 0 ]; then echo "$retry_output"; return 0; fi
-            echo "$retry_output" >&2; return $retry_rc
+            # 找不到相似 flag，移除该 flag（若其带独立取值则一并移除）重试
+            local -a retry_argv=()
+            local n=${#argv[@]} idx=0 next
+            while [ "$idx" -lt "$n" ]; do
+                case "${argv[$idx]}" in
+                    "$bad_flag")
+                        next=$((idx + 1))
+                        if [ "$next" -lt "$n" ]; then
+                            case "${argv[$next]}" in
+                                -*)
+                                    idx=$next
+                                    continue
+                                    ;;
+                                *)
+                                    idx=$((idx + 2))
+                                    continue
+                                    ;;
+                            esac
+                        fi
+                        idx=$next
+                        continue
+                        ;;
+                    "$bad_flag"=*)
+                        idx=$((idx + 1))
+                        continue
+                        ;;
+                esac
+                retry_argv+=("${argv[$idx]}")
+                idx=$((idx + 1))
+            done
+            output=$("${retry_argv[@]}" 2>&1)
+            rc=$?
+            if [ $rc -eq 0 ]; then echo "$output"; return 0; fi
+            echo "$output" >&2; return $rc
         fi
     fi
 
@@ -241,7 +304,7 @@ _db_exec_retry() {
             local candidates="$synonym"
             candidates+=" $(devbridge --help 2>&1 | grep -oP '^\s+\K\S+' | sort -u)"
 
-            local c
+            local c i replaced
             for c in $candidates; do
                 [ -z "$c" ] && continue
                 [ "$c" = "$bad_cmd" ] && continue
@@ -249,10 +312,20 @@ _db_exec_retry() {
                 if [ "$c" = "$synonym" ] || \
                    echo "$c" | grep -q "$bad_cmd" || \
                    echo "$bad_cmd" | grep -q "$c"; then
-                    local retry_output retry_rc
-                    retry_output=$(eval "${cmd//$bad_cmd/$c}" 2>&1)
-                    retry_rc=$?
-                    if [ $retry_rc -eq 0 ]; then echo "$retry_output"; return 0; fi
+                    local -a retry_argv=("${argv[@]}")
+                    replaced=0
+                    for i in "${!retry_argv[@]}"; do
+                        if [ "${retry_argv[$i]}" = "$bad_cmd" ]; then
+                            retry_argv[$i]="$c"
+                            replaced=1
+                            break
+                        fi
+                    done
+                    if [ "$replaced" -eq 1 ]; then
+                        output=$("${retry_argv[@]}" 2>&1)
+                        rc=$?
+                        if [ $rc -eq 0 ]; then echo "$output"; return 0; fi
+                    fi
                 fi
             done
         fi
@@ -331,7 +404,8 @@ _db_ensure_auth() {
     fi
     local api_key="${DEVBRIDGE_API_KEY:-${HW_API_KEY:-${JOB_ENV_HW_DEVBRIDGE_API_KEY:-}}}"
     if [ -n "$api_key" ]; then
-        devbridge auth login --api-key "$api_key" >/dev/null 2>&1
+        # 通过环境变量传 key，避免出现在 argv（ps / /proc/<pid>/cmdline 可读）
+        HW_API_KEY="$api_key" devbridge auth login >/dev/null 2>&1
         # 登录后同样验证凭证有效性
         if devbridge list >/dev/null 2>&1; then
             return 0
@@ -364,24 +438,24 @@ db_init() {
 }
 
 db_create() {
-    local name="$1"; shift
+    local name="${1:-}"; shift || true
     local desc="" expiration=""
     while [ $# -gt 0 ]; do
         case "$1" in
-            -d) desc="$2"; shift 2;;
-            -e) expiration="$2"; shift 2;;
+            -d) desc="${2:-}"; if [ $# -ge 2 ]; then shift 2; else shift; fi;;
+            -e) expiration="${2:-}"; if [ $# -ge 2 ]; then shift 2; else shift; fi;;
             *)  shift;;
         esac
     done
-    local cmd="devbridge create \"$name\""
+    local -a argv=(devbridge create "$name")
     if [ -n "$desc" ] && _db_has_flag "create" "-d"; then
-        cmd+=" -d \"$desc\""
+        argv+=(-d "$desc")
     fi
     if [ -n "$expiration" ] && _db_has_flag "create" "-e"; then
-        cmd+=" -e $expiration"
+        argv+=(-e "$expiration")
     fi
     local output rc
-    output=$(_db_exec_retry "create" "$cmd" 2>&1)
+    output=$(_db_exec_retry "create" "${argv[@]}" 2>&1)
     rc=$?
     if [ $rc -ne 0 ]; then
         echo "$output" >&2
@@ -392,13 +466,14 @@ db_create() {
 }
 
 db_port_create() {
-    local tunnel_id="$1"; shift
+    local tunnel_id="${1:-}"; shift || true
+    _db_require_tunnel_id "port_create" "$tunnel_id" || return 1
     local port="" protocol="" anon=""
     while [ $# -gt 0 ]; do
         case "$1" in
-            -p)         port="$2"; shift 2;;
-            --protocol) protocol="$2"; shift 2;;
-            --anon)     anon="$2"; shift 2;;
+            -p)         port="${2:-}"; if [ $# -ge 2 ]; then shift 2; else shift; fi;;
+            --protocol) protocol="${2:-}"; if [ $# -ge 2 ]; then shift 2; else shift; fi;;
+            --anon)     anon="${2:-}"; if [ $# -ge 2 ]; then shift 2; else shift; fi;;
             -a|--allow-anonymous) anon="allow"; shift;;
             --deny-anonymous)     anon="deny"; shift;;
             *)          shift;;
@@ -414,15 +489,22 @@ db_port_create() {
         fi
     fi
     # 默认不传匿名 flag: v0.2.x 端口默认为禁止匿名访问 (deny)
-    local cmd="devbridge port create $tunnel_id"
-    if [ -n "$port_flag" ] && [ -n "$port" ]; then cmd+=" $port_flag $port"; fi
-    if [ -n "$protocol" ] && _db_has_flag "port create" "--protocol"; then cmd+=" --protocol $protocol"; fi
-    if [ -n "$anon_flag" ]; then cmd+=" $anon_flag"; fi
-    _db_exec_retry "port create" "$cmd"
+    local -a argv=(devbridge port create "$tunnel_id")
+    if [ -n "$port_flag" ] && [ -n "$port" ]; then
+        argv+=("$port_flag" "$port")
+    fi
+    if [ -n "$protocol" ] && _db_has_flag "port create" "--protocol"; then
+        argv+=(--protocol "$protocol")
+    fi
+    if [ -n "$anon_flag" ]; then
+        argv+=("$anon_flag")
+    fi
+    _db_exec_retry "port create" "${argv[@]}"
 }
 
 db_host() {
-    local tunnel_id="$1"
+    local tunnel_id="${1:-}"
+    _db_require_tunnel_id "host" "$tunnel_id" || return 1
     local log_file="${_DB_LOG_DIR}/devbridge_host_${tunnel_id}.log"
     nohup devbridge host "$tunnel_id" > "$log_file" 2>&1 &
     local pid=$!
@@ -448,7 +530,8 @@ db_host() {
 }
 
 db_connect() {
-    local tunnel_id="$1"
+    local tunnel_id="${1:-}"
+    _db_require_tunnel_id "connect" "$tunnel_id" || return 1
     local log_file="${_DB_LOG_DIR}/devbridge_connect_${tunnel_id}.log"
     nohup devbridge connect "$tunnel_id" > "$log_file" 2>&1 &
     local pid=$!
@@ -456,7 +539,8 @@ db_connect() {
 }
 
 db_tunnel_url() {
-    local tunnel_id="$1"
+    local tunnel_id="${1:-}"
+    _db_require_tunnel_id "tunnel_url" "$tunnel_id" || return 1
     local log_file="${_DB_LOG_DIR}/devbridge_host_${tunnel_id}.log"
     if [ -f "$log_file" ]; then
         local url
@@ -504,42 +588,54 @@ db_process_logs() {
 # exec 时找不到函数（No such file or directory）。这里用 nohup bash -c
 # 在子 shell 里重新 source 本脚本再调用 db_host，既保留函数上下文又可抗 HUP。
 db_host_bg() {
-    local tunnel_id="$1"
+    local tunnel_id="${1:-}"
     local log="${2:-/tmp/devbridge-host.log}"
-    if [ -z "$tunnel_id" ]; then
-        echo "ERROR: db_host_bg 需要 tunnel-id 参数" >&2
-        return 1
-    fi
+    _db_require_tunnel_id "host_bg" "$tunnel_id" || return 1
     local self
     self="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)/devbridge_cmd.sh"
     local db_dir
-    db_dir="$(dirname "$(command -v devbridge 2>/dev/null || echo "${HOME:-$(eval echo ~)}/.huawei/bin/devbridge")")"
-    nohup bash -c "export PATH=\"$db_dir:\$PATH\"; source '$self'; db_host $tunnel_id" >"$log" 2>&1 &
+    db_dir="$(dirname "$(command -v devbridge 2>/dev/null || echo "${HOME:-/root}/.huawei/bin/devbridge")")"
+    # 用位置参数传递路径与 tunnel ID，不拼进 bash -c 的脚本文本，避免再次引入注入面。
+    nohup bash -c 'export PATH="$1:$PATH"; source "$2"; db_host "$3"' \
+        _ "$db_dir" "$self" "$tunnel_id" >"$log" 2>&1 &
     local pid=$!
     echo "db_host backgrounded: pid=$pid, log=$log"
 }
 
 db_list() {
     # v0.2.x 已移除 --json; 若用户请求 --json 则提示
-    if [ "$1" = "--json" ]; then
+    if [ "${1:-}" = "--json" ]; then
         local jf=$(_db_json_flag "list")
         if [ -n "$jf" ]; then
-            _db_exec_retry "list" "devbridge list $jf"
+            _db_exec_retry "list" devbridge list "$jf"
         else
             echo "WARN: 当前 CLI 版本 (v0.2.x) 已移除 list --json，返回文本表格。" >&2
-            _db_exec_retry "list" "devbridge list"
+            _db_exec_retry "list" devbridge list
         fi
     else
-        _db_exec_retry "list" "devbridge list"
+        _db_exec_retry "list" devbridge list
     fi
 }
 
-db_show()        { _db_exec_retry "show" "devbridge show $1"; }
-db_delete()      { _db_exec_retry "delete" "devbridge delete $1"; }
-db_delete_all()  { _db_exec_retry "delete-all" "devbridge delete-all"; }
-db_port_list()   { _db_exec_retry "port list" "devbridge port list $1"; }
-db_limits()      { _db_exec_retry "limits" "devbridge limits"; }
-db_echo()        { _db_exec_retry "echo" "devbridge echo $*"; }
+db_show() {
+    _db_require_tunnel_id "show" "${1:-}" || return 1
+    _db_exec_retry "show" devbridge show "$1"
+}
+db_delete() {
+    _db_require_tunnel_id "delete" "${1:-}" || return 1
+    _db_exec_retry "delete" devbridge delete "$1"
+}
+db_delete_all()  { _db_exec_retry "delete-all" devbridge delete-all; }
+db_port_list() {
+    if [ -n "${1:-}" ]; then
+        _db_require_tunnel_id "port_list" "$1" || return 1
+        _db_exec_retry "port list" devbridge port list "$1"
+    else
+        _db_exec_retry "port list" devbridge port list
+    fi
+}
+db_limits()      { _db_exec_retry "limits" devbridge limits; }
+db_echo()        { _db_exec_retry "echo" devbridge echo "$@"; }
 db_ping() {
     if [ $# -eq 0 ]; then
         echo "ERROR: db_ping 需要 URI 参数，例如: db_ping https://<tunnelId>.<clusterId>.myhuaweicloud.com" >&2
@@ -550,7 +646,7 @@ db_ping() {
     # 依据退出码判定（0=连通，非 0=断开/失败），不再依赖 timeout rc=124。
     # DB_PING_SECONDS=0 时直通持续观测（需手动终止）。
     if [ "${DB_PING_SECONDS:-1}" = "0" ]; then
-        _db_exec_retry "ping" "devbridge ping \"$uri\" $*"
+        _db_exec_retry "ping" devbridge ping "$uri" "$@"
         return $?
     fi
     devbridge ping --count "${DB_PING_COUNT:-1}" "$uri" "$@" 2>&1
@@ -560,32 +656,35 @@ db_auth_status() { devbridge auth status; }
 db_auth_login()  { devbridge auth login "$@"; }
 
 db_update() {
-    local tunnel_id="$1"; shift
-    local cmd="devbridge update $tunnel_id"
+    local tunnel_id="${1:-}"; shift || true
+    _db_require_tunnel_id "update" "$tunnel_id" || return 1
+    local -a argv=(devbridge update "$tunnel_id")
     while [ $# -gt 0 ]; do
         case "$1" in
-            -n) cmd+=" -n \"$2\""; shift 2;;
-            -d) cmd+=" -d \"$2\""; shift 2;;
-            -e) cmd+=" -e $2"; shift 2;;
+            -n) argv+=(-n "${2:-}"); if [ $# -ge 2 ]; then shift 2; else shift; fi;;
+            -d) argv+=(-d "${2:-}"); if [ $# -ge 2 ]; then shift 2; else shift; fi;;
+            -e) argv+=(-e "${2:-}"); if [ $# -ge 2 ]; then shift 2; else shift; fi;;
             *)  shift;;
         esac
     done
-    _db_exec_retry "update" "$cmd"
+    _db_exec_retry "update" "${argv[@]}"
 }
 
 db_port_delete() {
-    local tunnel_id="$1"; shift
+    local tunnel_id="${1:-}"; shift || true
+    _db_require_tunnel_id "port_delete" "$tunnel_id" || return 1
     local port=""
     while [ $# -gt 0 ]; do
         case "$1" in
-            -p) port="$2"; shift 2;;
+            -p) port="${2:-}"; if [ $# -ge 2 ]; then shift 2; else shift; fi;;
             *)  shift;;
         esac
     done
-    local pf=$(_db_port_flag "port delete")
+    local pf
+    pf=$(_db_port_flag "port delete")
     if [ -n "$pf" ] && [ -n "$port" ]; then
-        _db_exec_retry "port delete" "devbridge port delete $tunnel_id $pf $port"
+        _db_exec_retry "port delete" devbridge port delete "$tunnel_id" "$pf" "$port"
     else
-        _db_exec_retry "port delete" "devbridge port delete $tunnel_id -p $port"
+        _db_exec_retry "port delete" devbridge port delete "$tunnel_id" -p "$port"
     fi
 }
