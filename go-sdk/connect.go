@@ -116,14 +116,12 @@ func (d *Devbridge) connectSSHSession(
 
 	session := ssh.NewClientSession(config)
 	session.Trace = sshTraceFunc(d.logger)
-	defer func() {
-		if err := session.Close(); err != nil {
-			d.logger.Debug("ssh session close failed", "err", err)
-		}
-	}()
 
 	pfs := tcp.GetPortForwardingService(&session.Session)
 	if pfs == nil {
+		if cerr := session.Close(); cerr != nil {
+			d.logger.Debug("ssh session close failed", "err", cerr)
+		}
 		closeConn(d, netConn)
 		return nil, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
 	}
@@ -131,6 +129,9 @@ func (d *Devbridge) connectSSHSession(
 	pfs.ListenerFactory = factory
 
 	if err = session.Connect(ctx, netConn); err != nil {
+		if cerr := session.Close(); cerr != nil {
+			d.logger.Debug("ssh session close failed", "err", cerr)
+		}
 		err = parseSSHCloseError(err)
 		closeConn(d, netConn)
 		return nil, fmt.Errorf("SSH client connect failed: %w", err)
