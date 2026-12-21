@@ -49,10 +49,14 @@ var (
 		ZH: "WebSocket 连接失败（已重试 %d 次）: %w",
 		EN: "websocket dial failed after %d retries: %w",
 	}
-	MsgInvalidExpiration       = Message{ZH: "有效期必须是 1-720 小时，当前为 %d", EN: "expiration must be 1-720 hours, got %d"}
-	MsgReconnectExhausted      = Message{ZH: "重连 %d 次后仍失败: %w", EN: "reconnect failed after %d attempts: %w"}
-	MsgHostKeyFailed           = Message{ZH: "生成 Host 密钥失败: %w", EN: "generate host key: %w"}
-	MsgOuterSSHFailed          = Message{ZH: "SSH 外层连接失败: %w", EN: "outer SSH connect failed: %w"}
+	MsgInvalidExpiration  = Message{ZH: "有效期必须是 1-720 小时，当前为 %d", EN: "expiration must be 1-720 hours, got %d"}
+	MsgReconnectExhausted = Message{ZH: "重连 %d 次后仍失败: %w", EN: "reconnect failed after %d attempts: %w"}
+	// MsgHostKeyFailed and MsgOuterSSHFailed are interpolated as plain string
+	// arguments of a constant template (fmt.Errorf("%s: %w", i18n.T(...), err)),
+	// so their copy must stay placeholder-free: i18n.T does no formatting and a
+	// verb here would reach the user verbatim (a literal "%w").
+	MsgHostKeyFailed           = Message{ZH: "生成 Host 密钥失败", EN: "generate host key"}
+	MsgOuterSSHFailed          = Message{ZH: "SSH 外层连接失败", EN: "outer SSH connect failed"}
 	MsgMarshalRequestFailed    = Message{ZH: "序列化请求体失败: %w", EN: "marshal request body: %w"}
 	MsgCreateRequestFailed     = Message{ZH: "创建请求失败: %w", EN: "create request: %w"}
 	MsgHTTPRequestFailed       = Message{ZH: "HTTP 请求失败: %w", EN: "http request failed: %w"}
