@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -6,9 +10,9 @@ import (
 	"os"
 	"strings"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/spf13/cobra"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
 // confirmReader is the reader used by confirmOrAbort to read the y/N answer.
@@ -16,8 +20,7 @@ import (
 var confirmReader *bufio.Reader
 
 // confirmIsTTY reports whether the given file is attached to an interactive
-// terminal. It is a package-level variable so tests can override the TTY
-// detection without needing a real terminal.
+// terminal. It is a package-level variable so tests can override TTY detection.
 var confirmIsTTY = func(f *os.File) bool {
 	info, err := f.Stat()
 	if err != nil {
@@ -28,15 +31,10 @@ var confirmIsTTY = func(f *os.File) bool {
 
 // confirmOrAbort guards a destructive command behind a confirmation gate.
 //
-// The prompt is shown when the command runs in an interactive terminal
-// (stdin is a TTY); the user must answer y/Y to proceed. Any other answer
-// (including an empty line or EOF) aborts the operation with a "cancelled"
-// error.
-//
-// The --yes/-y flag (looked up on cmd via flagNameYes) skips the prompt
-// entirely, which is required in non-interactive environments: when stdin is
-// not a TTY and --yes was not passed, the operation is refused with an error
-// telling the user to re-run with --yes.
+// When stdin is an interactive terminal, the prompt is shown and the user must
+// answer y/Y to proceed; any other answer (including an empty line) aborts.
+// The --yes/-y flag skips the prompt. In a non-interactive environment without
+// --yes the operation is refused with an error telling the user to add --yes.
 func confirmOrAbort(cmd *cobra.Command, flagNameYes, prompt string) error {
 	yes, err := cmd.Flags().GetBool(flagNameYes)
 	if err == nil && yes {

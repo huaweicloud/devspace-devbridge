@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -6,9 +10,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/spf13/cobra"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
 var (
@@ -138,7 +142,7 @@ var portShowCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.TunnelID},
 			{i18n.T(i18n.Msg.Port.Port), strconv.Itoa(result.Port)},
 			{i18n.T(i18n.Msg.Port.Protocol), result.Protocol},

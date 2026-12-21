@@ -1,22 +1,53 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package i18n
 
 func init() {
+	registerCommonMessages()
+	registerAuthMessages()
+	registerTunnelMessages()
+	registerTunnelValidationMessages()
+	registerPortMessages()
+	registerLimitsMessages()
+	registerEchoMessages()
+	registerPingMessages()
+	registerEchoDiagnosticsMessages()
+	registerConfigMessages()
+	registerConnectMessages()
+}
+
+// registerCommonMessages loads its message group into Msg.
+func registerCommonMessages() {
 	Msg.Common.VersionInfo = Message{ZH: "DevBridge 远程隧道端口转发工具", EN: "DevBridge remote tunnel port forwarding tool"}
+	Msg.Common.Day = Message{ZH: "天", EN: "day"}
 	Msg.Common.Days = Message{ZH: "天", EN: "days"}
+	Msg.Common.Hour = Message{ZH: "小时", EN: "hour"}
 	Msg.Common.Hours = Message{ZH: "小时", EN: "hours"}
 	Msg.Common.Expired = Message{ZH: "已过期", EN: "expired"}
 	Msg.Common.AuthCommands = Message{ZH: "认证命令", EN: "Authentication commands"}
 	Msg.Common.FlagAPIKey = Message{ZH: "API Key", EN: "API Key"}
 	Msg.Common.FlagVerbose = Message{ZH: "启用调试日志", EN: "Enable debug logging"}
-	Msg.Common.FlagEchoPort = Message{ZH: "本地服务器端口号 (未指定则自动分配随机端口)", EN: "Local server port number (auto-assign random port if not specified)"}
+	Msg.Common.FlagEchoPort = Message{
+		ZH: "本地服务器端口号 (未指定则自动分配随机端口)",
+		EN: "Local server port number (auto-assign random port if not specified)",
+	}
 	Msg.Common.FlagInterface = Message{ZH: "本地接口地址", EN: "Local interface address"}
 	Msg.Common.FlagPingInterval = Message{ZH: "消息间隔(毫秒)", EN: "Interval between messages in ms"}
+	Msg.Common.FlagPingCount = Message{ZH: "探测次数（0 表示持续探测直到被中断）", EN: "Number of probes (0 means probe until interrupted)"}
 	Msg.Common.UpdateLabel = Message{ZH: "更新方式：", EN: "Update:"}
-	Msg.Common.UpgradeRequiredHint = Message{ZH: "当前 CLI 版本过低，请升级后重试", EN: "your CLI version is too old, please upgrade and retry"}
+	Msg.Common.UpgradeRequiredHint = Message{
+		ZH: "当前 CLI 版本过低，请升级后重试",
+		EN: "your CLI version is too old, please upgrade and retry",
+	}
 	Msg.Common.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
 	Msg.Common.ConfirmNonInteractive = Message{ZH: "非交互环境无法确认，请加 --yes 参数后重试", EN: "cannot confirm in a non-interactive environment; re-run with --yes"}
 	Msg.Common.DeleteAborted = Message{ZH: "已取消操作，未执行删除", EN: "Operation aborted, nothing was deleted"}
+}
 
+// registerAuthMessages loads its message group into Msg.
+func registerAuthMessages() {
 	Msg.Auth.LoginSuccess = Message{ZH: "登录成功", EN: "Login successful"}
 	Msg.Auth.LogoutSuccess = Message{ZH: "注销成功", EN: "Logout successful"}
 	Msg.Auth.LogoutShort = Message{ZH: "注销并清除凭证", EN: "Logout and clear credentials"}
@@ -25,22 +56,39 @@ func init() {
 	Msg.Auth.UserName = Message{ZH: "用户名", EN: "User Name"}
 	Msg.Auth.OpenBrowser = Message{ZH: "正在打开浏览器...", EN: "Opening browser..."}
 	Msg.Auth.BrowserOpened = Message{ZH: "浏览器已打开，请在浏览器中完成登录", EN: "Browser opened, please complete login in browser"}
-	Msg.Auth.NoBrowserHint = Message{ZH: "无可用浏览器，请手动登录。API Key 管理页面: %s\n例如: ./devbridge auth login --api-key=YOUR_API_KEY", EN: "No browser available, please login manually. API Key management page: %s\nFor example: ./devbridge auth login --api-key=YOUR_API_KEY"}
+	Msg.Auth.NoBrowserHint = Message{
+		ZH: "无可用浏览器，请手动登录。API Key 管理页面: %s\n例如: ./devbridge auth login --api-key=YOUR_API_KEY",
+		EN: "No browser available, please login manually. API Key management page: %s\n" +
+			"For example: ./devbridge auth login --api-key=YOUR_API_KEY",
+	}
 	Msg.Auth.LoginShort = Message{ZH: "登录华为云", EN: "Login to Huawei Cloud"}
-	Msg.Auth.LoginErrorHint = Message{ZH: "请前往管理页面删除 API Key 后重试。API Key 管理页面: %s", EN: "Please go to the management page to delete API Keys and try again. API Key management page: %s"}
+	Msg.Auth.LoginErrorHint = Message{
+		ZH: "请前往管理页面删除 API Key 后重试。API Key 管理页面: %s",
+		EN: "Please go to the management page to delete API Keys and try again. API Key management page: %s",
+	}
 	Msg.Auth.LoggedInHuaweiCloud = Message{ZH: "已登录 (华为云 IAM)", EN: "Logged in (Huawei Cloud IAM)"}
 	Msg.Auth.LoginFailed = Message{ZH: "登录失败", EN: "login failed"}
 	Msg.Auth.APIKeyInvalid = Message{ZH: "API Key 无效或已禁用", EN: "api key is invalid or disabled"}
 	Msg.Auth.MissingAPIKey = Message{ZH: "缺少 API Key", EN: "missing api key"}
 	Msg.Auth.LoginTimeout = Message{ZH: "登录超时", EN: "login timeout"}
 	Msg.Auth.ErrorCodeMsg = Message{ZH: "错误码: %s, 错误信息: %s", EN: "error code: %s, error message: %s"}
-	Msg.Auth.NoCredential = Message{ZH: "未找到凭证，请先登录（devbridge auth login）", EN: "no credential found, please login first (devbridge auth login)"}
+	Msg.Auth.NoCredential = Message{
+		ZH: "未找到凭证，请先登录（devbridge auth login）",
+		EN: "no credential found, please login first (devbridge auth login)",
+	}
 	Msg.Auth.VerifyRequestFailed = Message{ZH: "构建验证请求失败", EN: "build verify request"}
 	Msg.Auth.VerifyAPIKeyFailed = Message{ZH: "验证 API Key 失败", EN: "verify api key"}
 	Msg.Auth.VerifyResponseRead = Message{ZH: "读取验证响应失败", EN: "read verify response"}
-	Msg.Auth.VerifyUnexpected = Message{ZH: "验证 API Key 失败: 异常状态码 %d, 响应体=%s", EN: "verify api key: unexpected status %d, body=%s"}
+	Msg.Auth.VerifyUnexpected = Message{
+		ZH: "验证 API Key 失败: 异常状态码 %d, 响应体=%s",
+		EN: "verify api key: unexpected status %d, body=%s",
+	}
 	Msg.Auth.LoadConfigFailed = Message{ZH: "加载配置失败", EN: "load config"}
 
+}
+
+// registerTunnelMessages loads its message group into Msg.
+func registerTunnelMessages() {
 	Msg.Tunnel.TunnelID = Message{ZH: "隧道ID", EN: "Tunnel ID"}
 	Msg.Tunnel.TunnelExpiration = Message{ZH: "隧道过期时间", EN: "Tunnel Expiration"}
 	Msg.Tunnel.PortCount = Message{ZH: "端口数", EN: "Port Count"}
@@ -48,8 +96,14 @@ func init() {
 	Msg.Tunnel.TunnelDeleted = Message{ZH: "隧道删除成功", EN: "Tunnel deleted successfully"}
 	Msg.Tunnel.TunnelDeletedAll = Message{ZH: "所有隧道已删除", EN: "All tunnels deleted"}
 	Msg.Tunnel.TunnelNotFound = Message{ZH: "隧道不存在", EN: "Tunnel not found"}
-	Msg.Tunnel.TunnelDescInvalid = Message{ZH: "隧道描述无效: 仅中文、字母、数字，长度0-64", EN: "Invalid tunnel description: only Chinese characters, digits, letters, length 0-64"}
-	Msg.Tunnel.TunnelNameInvalid = Message{ZH: "隧道名称无效: 仅中文、字母、数字、连字符（不可开头/结尾），长度1-64", EN: "Invalid tunnel name: only Chinese characters, letters, digits, hyphens (not at start/end), length 1-64"}
+	Msg.Tunnel.TunnelDescInvalid = Message{
+		ZH: "隧道描述无效: 仅中文、字母、数字，长度0-64",
+		EN: "Invalid tunnel description: only Chinese characters, digits, letters, length 0-64",
+	}
+	Msg.Tunnel.TunnelNameInvalid = Message{
+		ZH: "隧道名称无效: 仅中文、字母、数字、连字符（不可开头/结尾），长度1-64",
+		EN: "Invalid tunnel name: only Chinese characters, letters, digits, hyphens (not at start/end), length 1-64",
+	}
 	Msg.Tunnel.TunnelListEmpty = Message{ZH: "没有隧道", EN: "No tunnels found."}
 	Msg.Tunnel.ListShort = Message{ZH: "列出所有隧道", EN: "List all tunnels"}
 	Msg.Tunnel.CreateShort = Message{ZH: "创建新隧道", EN: "Create a new tunnel"}
@@ -76,8 +130,29 @@ func init() {
 	Msg.Tunnel.FlagDescription = Message{ZH: "隧道描述", EN: "Tunnel description"}
 	Msg.Tunnel.FlagExpiration = Message{ZH: "过期时间(小时, 1-720)", EN: "Expiration hours (1-720)"}
 	Msg.Tunnel.FlagName = Message{ZH: "隧道名称", EN: "Tunnel name"}
-	Msg.Tunnel.FlagScope = Message{ZH: "令牌范围, 选项: host, connect (必填)", EN: "Token scope, options: host, connect (required)"}
+	Msg.Tunnel.FlagScope = Message{
+		ZH: "令牌范围, 选项: host, connect (必填)",
+		EN: "Token scope, options: host, connect (required)",
+	}
+}
 
+// registerTunnelValidationMessages loads the tunnel validation/error
+// message group (the second half of the tunnel strings).
+func registerTunnelValidationMessages() {
+	Msg.Tunnel.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
+	Msg.Tunnel.ConfirmDeleteAll = Message{
+		ZH: "将删除账号下所有隧道，此操作不可恢复。确认删除？[y/N] ",
+		EN: "This will delete ALL tunnels under your account and cannot be undone. Continue? [y/N] ",
+	}
+	Msg.Tunnel.DeleteAborted = Message{ZH: "已取消操作，未删除任何隧道", EN: "Operation aborted, no tunnels deleted"}
+	Msg.Tunnel.ConfirmNonInteractive = Message{
+		ZH: "非交互环境无法确认，删除全部隧道请加 --yes 参数",
+		EN: "cannot confirm deletion in a non-interactive environment; re-run with --yes to delete all tunnels",
+	}
+}
+
+// registerPortMessages loads its message group into Msg.
+func registerPortMessages() {
 	Msg.Port.Protocol = Message{ZH: "协议", EN: "Protocol"}
 	Msg.Port.AllowAnonymous = Message{ZH: "允许匿名", EN: "Allow Anonymous"}
 	Msg.Port.PortCreated = Message{ZH: "端口创建成功", EN: "Port created successfully"}
@@ -96,25 +171,42 @@ func init() {
 	Msg.Port.FlagProtocol = Message{ZH: "端口协议 (选项: http/https/auto)", EN: "Port protocol (options: http/https/auto)"}
 	Msg.Port.FlagAllowAnon = Message{ZH: "允许匿名客户端访问", EN: "Allow anonymous client access"}
 	Msg.Port.FlagDenyAnon = Message{ZH: "禁止匿名客户端访问", EN: "Deny anonymous client access"}
-	Msg.Port.FlagAllowAnonConflict = Message{ZH: "不能同时使用 --allow-anonymous 和 --deny-anonymous", EN: "cannot combine --allow-anonymous and --deny-anonymous"}
+	Msg.Port.FlagAllowAnonConflict = Message{
+		ZH: "不能同时使用 --allow-anonymous 和 --deny-anonymous",
+		EN: "cannot combine --allow-anonymous and --deny-anonymous",
+	}
 	Msg.Port.DeleteSuccess = Message{ZH: "端口 %d 已从隧道 %s 删除。\n", EN: "Port %d removed from tunnel %s.\n"}
-	Msg.Port.InvalidProtocol = Message{ZH: "协议必须是 http、https、auto 之一，当前为: %s", EN: "protocol must be one of http, https, auto, got: %s"}
+	Msg.Port.InvalidProtocol = Message{
+		ZH: "协议必须是 http、https、auto 之一，当前为: %s",
+		EN: "protocol must be one of http, https, auto, got: %s",
+	}
 	Msg.Port.AddFailed = Message{ZH: "添加端口 %d 失败: %w", EN: "failed to add port %d: %w"}
 	Msg.Port.DeleteFailed = Message{ZH: "删除端口 %d 失败: %w", EN: "failed to delete port %d: %w"}
 	Msg.Port.ConfirmDeletePort = Message{ZH: "删除端口 %d（隧道 %s）？此操作不可恢复，确认删除？[y/N] ", EN: "Delete port %d from tunnel %s? This action cannot be undone. Continue? [y/N] "}
 
+}
+
+// registerLimitsMessages loads its message group into Msg.
+func registerLimitsMessages() {
 	Msg.Limits.LimitsShort = Message{ZH: "查看限制和余额", EN: "View limits and balance"}
 	Msg.Limits.ActiveTunnels = Message{ZH: "活跃隧道数", EN: "Active Tunnels"}
 	Msg.Limits.MaxTunnels = Message{ZH: "隧道数上限", EN: "Max Tunnels"}
 	Msg.Limits.MaxPortsPerTunnel = Message{ZH: "单隧道端口数上限", EN: "Max Ports Per Tunnel"}
 	Msg.Limits.MaxHostsPerTunnel = Message{ZH: "单隧道 Host 数上限", EN: "Max Hosts Per Tunnel"}
-	Msg.Limits.MaxHTTPRequestsPerMinutePerPort = Message{ZH: "单端口 HTTP 请求频率上限", EN: "Max HTTP Requests Per Minute Per Port"}
+	Msg.Limits.MaxHTTPRequestsPerMinutePerPort = Message{
+		ZH: "单端口 HTTP 请求频率上限",
+		EN: "Max HTTP Requests Per Minute Per Port",
+	}
 	Msg.Limits.MaxConnectionsPerPort = Message{ZH: "单端口连接数上限", EN: "Max Connections Per Port"}
 	Msg.Limits.QuotaResetAt = Message{ZH: "配额重置时间", EN: "Quota Reset At"}
 	Msg.Limits.QuotaBytes = Message{ZH: "流量配额", EN: "Quota Bytes"}
 	Msg.Limits.Current = Message{ZH: "当前用量", EN: "Current"}
 	Msg.Limits.MaxTunnelBandwidth = Message{ZH: "隧道带宽上限", EN: "Max Tunnel Bandwidth"}
 
+}
+
+// registerEchoMessages loads its message group into Msg.
+func registerEchoMessages() {
 	Msg.Echo.EchoStarted = Message{ZH: "Echo 服务已启动", EN: "Echo service started"}
 	Msg.Echo.EchoShort = Message{ZH: "启动 Echo 诊断服务", EN: "Start Echo diagnostic service"}
 	Msg.Echo.Method = Message{ZH: "方法", EN: "Method"}
@@ -124,38 +216,96 @@ func init() {
 	Msg.Echo.Proto = Message{ZH: "协议", EN: "Proto"}
 	Msg.Echo.Headers = Message{ZH: "请求头", EN: "Headers"}
 
+}
+
+// registerPingMessages loads its message group into Msg.
+func registerPingMessages() {
 	Msg.Ping.PingShort = Message{ZH: "测试到服务器的连通性", EN: "Test connectivity to the server"}
 	Msg.Ping.Disconnected = Message{ZH: "隧道连接断开", EN: "tunnel disconnected"}
-	Msg.Ping.NotServedByTun = Message{ZH: "请求未到达隧道服务，域名可能被防火墙/负载均衡拦截", EN: "request did not reach the tunnel service; the domain may be blocked by a firewall/load balancer"}
+	Msg.Ping.NotServedByTun = Message{
+		ZH: "请求未到达隧道服务，域名可能被防火墙/负载均衡拦截",
+		EN: "request did not reach the tunnel service; the domain may be blocked by a firewall/load balancer",
+	}
 	Msg.Ping.GatewayError = Message{ZH: "网关错误: HTTP %s", EN: "gateway error: HTTP %s"}
 	Msg.Ping.ServiceError = Message{ZH: "隧道内服务错误: %s", EN: "tunneled service error: %s"}
+}
+
+// registerEchoDiagnosticsMessages loads its message group into Msg.
+func registerEchoDiagnosticsMessages() {
 	Msg.Echo.PingResultOK = Message{ZH: "HTTP %s -- %d ms\n", EN: "HTTP %s -- %d ms\n"}
 	Msg.Echo.PingResultErr = Message{ZH: "HTTP %s -- %d ms（错误: %v）\n", EN: "HTTP %s -- %d ms (err: %v)\n"}
-	Msg.Echo.InvalidPortNumber = Message{ZH: "无效端口号 %d（端口需在 1-65535 之间）", EN: "invalid port number %d (port must be between 1 and 65535)"}
+	Msg.Echo.PingFailedSummary = Message{ZH: "探测完成：共 %d 次，失败 %d 次", EN: "probes completed: %d total, %d failed"}
+	Msg.Echo.PingCompletedSummary = Message{ZH: "探测完成：共 %d 次，全部成功", EN: "probes completed: %d total, all succeeded"}
+	Msg.Echo.InvalidPortNumber = Message{
+		ZH: "无效端口号 %d（端口需在 1-65535 之间）",
+		EN: "invalid port number %d (port must be between 1 and 65535)",
+	}
 	Msg.Echo.IntervalMustBePositive = Message{ZH: "间隔必须为正数，当前为 %d 毫秒", EN: "interval must be positive, got %d ms"}
+	Msg.Echo.InvalidPingURI = Message{ZH: "无效 URI %q（需要包含协议和主机，例如 https://example.com）", EN: "invalid URI %q (must include scheme and host, e.g. https://example.com)"}
+	Msg.Echo.PingCountNonNegative = Message{ZH: "探测次数不能为负数，当前为 %d", EN: "probe count must not be negative, got %d"}
 
-	Msg.Config.NoDefaultTunnel = Message{ZH: "未指定隧道 ID 且未设置默认隧道，请通过参数指定，或使用 'devbridge set' 设置默认隧道", EN: "tunnel ID not specified and no default tunnel set, please specify via argument or use 'devbridge set' to set default"}
+}
+
+// registerConfigMessages loads its message group into Msg.
+func registerConfigMessages() {
+	Msg.Config.NoDefaultTunnel = Message{
+		ZH: "未指定隧道 ID 且未设置默认隧道，请通过参数指定，或使用 'devbridge set' 设置默认隧道",
+		EN: "tunnel ID not specified and no default tunnel set, please specify via argument " +
+			"or use 'devbridge set' to set default",
+	}
 	Msg.Config.KeyNotFound = Message{ZH: "配置项不存在", EN: "key not found"}
 
+}
+
+// registerConnectMessages loads its message group into Msg.
+func registerConnectMessages() {
 	Msg.Connect.HostShort = Message{ZH: "通过 DevBridge 隧道托管本地服务", EN: "Host local service through DevBridge tunnel"}
-	Msg.Connect.ConnectShort = Message{ZH: "启动发送端，连接网关并等待端口转发请求", EN: "Start sender, connect to gateway and wait for port forwarding requests"}
+	Msg.Connect.ConnectShort = Message{
+		ZH: "启动发送端，连接网关并等待端口转发请求",
+		EN: "Start sender, connect to gateway and wait for port forwarding requests",
+	}
 	Msg.Connect.FlagPorts = Message{ZH: "本地服务端口列表（-1 表示所有端口）", EN: "Local server port numbers (use -1 for all ports)"}
 	Msg.Connect.FlagDescription = Message{ZH: "新隧道描述", EN: "Description for new tunnel"}
 	Msg.Connect.FlagExpiration = Message{ZH: "隧道有效期（小时, 1-720）", EN: "Tunnel expiration (hours, 1-720)"}
-	Msg.Connect.FlagHostToken = Message{ZH: "Host 专用 JWT 令牌（跳过 API 令牌签发和端口查询）", EN: "JWT token for host (skip API token and port lookup)"}
-	Msg.Connect.FlagHostAPIKey = Message{ZH: "Host 专用 API Key（跳过令牌，WebSocket 使用 X-API-Key 认证）", EN: "API key for host (skip TunnelToken, use X-API-Key for WebSocket auth)"}
-	Msg.Connect.FlagConnectToken = Message{ZH: "Connect 专用 JWT 令牌（跳过 API 令牌签发和端口查询）", EN: "JWT token for connect (skip API token and port lookup)"}
-	Msg.Connect.FlagConnectAPIKey = Message{ZH: "Connect 专用 API Key（跳过令牌，WebSocket 使用 X-API-Key 认证）", EN: "API key for connect (skip TunnelToken, use X-API-Key for WebSocket auth)"}
-	Msg.Connect.PortsRequired = Message{ZH: "至少需要通过 -p/--ports 指定一个端口", EN: "at least one port must be specified via -p/--ports"}
-	Msg.Connect.InvalidPortNumber = Message{ZH: "无效端口号: %d（有效范围 1-65535，-1 表示所有端口）", EN: "invalid port number: %d (valid range: 1-65535, or -1 for all ports)"}
+	Msg.Connect.FlagHostToken = Message{
+		ZH: "Host 专用 JWT 令牌（跳过 API 令牌签发和端口查询）",
+		EN: "JWT token for host (skip API token and port lookup)",
+	}
+	Msg.Connect.FlagHostAPIKey = Message{
+		ZH: "Host 专用 API Key（跳过令牌，WebSocket 使用 X-API-Key 认证）",
+		EN: "API key for host (skip TunnelToken, use X-API-Key for WebSocket auth)",
+	}
+	Msg.Connect.FlagConnectToken = Message{
+		ZH: "Connect 专用 JWT 令牌（跳过 API 令牌签发和端口查询）",
+		EN: "JWT token for connect (skip API token and port lookup)",
+	}
+	Msg.Connect.FlagConnectAPIKey = Message{
+		ZH: "Connect 专用 API Key（跳过令牌，WebSocket 使用 X-API-Key 认证）",
+		EN: "API key for connect (skip TunnelToken, use X-API-Key for WebSocket auth)",
+	}
+	Msg.Connect.PortsRequired = Message{
+		ZH: "至少需要通过 -p/--ports 指定一个端口",
+		EN: "at least one port must be specified via -p/--ports",
+	}
+	Msg.Connect.InvalidPortNumber = Message{
+		ZH: "无效端口号: %d（有效范围 1-65535，-1 表示所有端口）",
+		EN: "invalid port number: %d (valid range: 1-65535, or -1 for all ports)",
+	}
 	Msg.Connect.TokenRequiresTunnelID = Message{ZH: "使用 --token 时必须提供隧道 ID", EN: "tunnelID is required when using --token"}
 	Msg.Connect.HostTokenFailed = Message{ZH: "获取 Host 令牌失败", EN: "failed to get host token"}
 	Msg.Connect.ConnectTokenFailed = Message{ZH: "获取 Connect 令牌失败", EN: "failed to get connect token"}
 	Msg.Connect.ListPortsFailed = Message{ZH: "查询端口列表失败", EN: "failed to list ports"}
 	Msg.Connect.NoPortsConfigured = Message{ZH: "隧道 %s 未配置端口", EN: "no ports configured for tunnel %s"}
-	Msg.Connect.NoTunnelIDNoPorts = Message{ZH: "未指定隧道 ID 且未提供 -p；请设置默认隧道（devbridge set）或通过 -p 创建临时隧道", EN: "no tunnelID and no -p specified; either set a default tunnel (tunnel set) or pass -p to create a temporary tunnel"}
+	Msg.Connect.NoTunnelIDNoPorts = Message{
+		ZH: "未指定隧道 ID 且未提供 -p；请设置默认隧道（devbridge set）或通过 -p 创建临时隧道",
+		EN: "no tunnelID and no -p specified; either set a default tunnel (tunnel set) " +
+			"or pass -p to create a temporary tunnel",
+	}
 	Msg.Connect.CreatePortFailed = Message{ZH: "为隧道 %s 创建端口 %d 失败: %w", EN: "failed to create port %d for tunnel %s: %w"}
 	Msg.Connect.TunnelIDRequired = Message{ZH: "必须提供隧道 ID（未设置默认隧道）", EN: "tunnelID is required (no default tunnel set)"}
 	Msg.Connect.TunnelCreated = Message{ZH: "隧道创建成功: %s\n", EN: "Created tunnel: %s\n"}
-	Msg.Connect.TokenModePortsNote = Message{ZH: "注意：--token 模式下 --ports 会被忽略，端口将从网关获取", EN: "Note: --ports is ignored in --token mode, ports will be fetched from gateway"}
+	Msg.Connect.TokenModePortsNote = Message{
+		ZH: "注意：--token 模式下 --ports 会被忽略，端口将从网关获取",
+		EN: "Note: --ports is ignored in --token mode, ports will be fetched from gateway",
+	}
 }

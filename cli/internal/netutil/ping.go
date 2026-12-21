@@ -1,15 +1,22 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
+// Package netutil contains network helpers such as tunnel connectivity probing.
 package netutil
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"huawei.com/devbridge/internal/i18n"
 )
 
+// PingResult is the outcome of a single URI probe.
 type PingResult struct {
 	StatusText string
 	Latency    time.Duration
@@ -32,6 +39,8 @@ var pingClient = &http.Client{
 	},
 }
 
+// PingURI probes the URI with the given timeout and classifies the result:
+// served-by-tunnel success, gateway/service error, or transport failure.
 func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingResult {
 	result := &PingResult{}
 	start := time.Now()
@@ -54,7 +63,11 @@ func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingRes
 		result.StatusText = i18n.T(i18n.Msg.Ping.Disconnected)
 		return result
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			slog.Debug("ping response body close failed", "err", err)
+		}
+	}()
 
 	if resp.StatusCode >= http.StatusBadRequest {
 		// No X-Served-By on an HTTP error: the request never reached the tunnel (likely blocked by firewall/LB/CDN).

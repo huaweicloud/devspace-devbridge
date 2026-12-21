@@ -6,6 +6,7 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -84,6 +85,11 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 				d.logger.Debug("connection rejected by gateway", "tunnelID", cfg.TunnelID, "err", err)
 				return true
 			}
+			// Expired/invalid credentials cannot be fixed by retrying: abort immediately.
+			if errors.Is(err, ErrAuthFailed) {
+				d.logger.Debug("authentication failed, not retrying", "tunnelID", cfg.TunnelID, "err", err)
+				return true
+			}
 			return false
 		},
 		onReconnect: func(err error) {
@@ -92,10 +98,16 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 	})
 }
 
-func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding)) (connected bool, err error) {
-	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost, params.header, params.subprotocols, 5)
+// connectSSHSession dials the WebSocket and drives the SSH client handshake
+// on top of it, wiring the listener factory into the port-forwarding service.
+// It returns the live session (the caller must close it) and reports whether
+// the underlying net.Conn is still open on error (false: already closed).
+func (d *Devbridge) connectSSHSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory,
+) (*ssh.ClientSession, error) {
+	netConn, err := d.dialWebSocket(ctx, params, wsMaxHandshakeRetries)
 	if err != nil {
-		return false, fmt.Errorf("WebSocket connection failed: %w", err)
+		return nil, fmt.Errorf("websocket connection failed: %w", err)
 	}
 
 	config := ssh.NewNoSecurityConfig()
@@ -104,23 +116,43 @@ func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams,
 
 	session := ssh.NewClientSession(config)
 	session.Trace = sshTraceFunc(d.logger)
-	defer func() { _ = session.Close() }()
 
 	pfs := tcp.GetPortForwardingService(&session.Session)
 	if pfs == nil {
-		_ = netConn.Close()
-		return false, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
+		if cerr := session.Close(); cerr != nil {
+			d.logger.Debug("ssh session close failed", "err", cerr)
+		}
+		closeConn(d, netConn)
+		return nil, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
 	}
 	factory.reset()
 	pfs.ListenerFactory = factory
 
 	if err = session.Connect(ctx, netConn); err != nil {
+		if cerr := session.Close(); cerr != nil {
+			d.logger.Debug("ssh session close failed", "err", cerr)
+		}
 		err = parseSSHCloseError(err)
-		_ = netConn.Close()
-		return false, fmt.Errorf("SSH client connect failed: %w", err)
+		closeConn(d, netConn)
+		return nil, fmt.Errorf("SSH client connect failed: %w", err)
 	}
-	connected = true
+	return session, nil
+}
 
+func (d *Devbridge) runConnectSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding),
+) (bool, error) {
+	session, err := d.connectSSHSession(ctx, params, factory)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			d.logger.Debug("ssh session close failed", "err", err)
+		}
+	}()
+	// The session is connected from here on; later failures still report
+	// connected=true so the reconnect loop keeps retrying with fresh state.
 	d.statusf(i18n.T(i18n.MsgConnectedToTunnel), params.tunnelID)
 
 	// Filter out the "all ports" sentinel value (-1). Such a tunnel can only be reached by URL for any port,
@@ -136,9 +168,9 @@ func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams,
 	}
 
 	if len(realPorts) > 0 {
-		factory.waitForForwardings(3 * time.Second)
+		factory.waitForForwardings(hostForwardingTimeout)
 	} else {
-		factory.waitForForwardings(2 * time.Second)
+		factory.waitForForwardings(connectForwardingTimeout)
 	}
 	factory.printForwardings()
 
@@ -169,7 +201,9 @@ type listenerFactory struct {
 	logger             *slog.Logger
 }
 
-func newListenerFactory(expectedCount int, localIP string, outputWriter io.Writer, logger *slog.Logger) *listenerFactory {
+func newListenerFactory(
+	expectedCount int, localIP string, outputWriter io.Writer, logger *slog.Logger,
+) *listenerFactory {
 	return &listenerFactory{
 		expectedCount: expectedCount,
 		allReceived:   make(chan struct{}),
@@ -217,9 +251,19 @@ func (f *listenerFactory) listenOnRandomPortLocked(remotePort, originalPort int)
 	actualPort := listener.Addr().(*net.TCPAddr).Port
 	f.portOverrides[remotePort] = actualPort
 	f.listeners = append(f.listeners, listener)
-	f.recordForwarding(actualPort, remotePort, fmt.Sprintf("Forwarding localhost: %s%d%s -> tunnel port: %s%d%s (port %s%d%s in use)\n",
+	f.recordForwarding(actualPort, remotePort, fmt.Sprintf(
+		"Forwarding localhost: %s%d%s -> tunnel port: %s%d%s (port %s%d%s in use)\n",
 		colorCyan, actualPort, colorReset, colorCyan, remotePort, colorReset, colorYellow, originalPort, colorReset))
 	return listener, nil
+}
+
+// closeConn closes a net.Conn on an error path, logging at debug level:
+// at this point the connection is already broken, so the close error, if any,
+// carries no additional information worth surfacing.
+func closeConn(d *Devbridge, conn net.Conn) {
+	if err := conn.Close(); err != nil {
+		d.logger.Debug("conn close failed", "err", err)
+	}
 }
 
 // recordForwarding records a port mapping and wakes waiters. The caller must hold f.mu.
@@ -254,7 +298,9 @@ func (f *listenerFactory) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, l := range f.listeners {
-		_ = l.Close()
+		if err := l.Close(); err != nil {
+			f.logger.Debug("listener close failed", "err", err)
+		}
 	}
 	f.listeners = nil
 	f.pendingForwardings = nil

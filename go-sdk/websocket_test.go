@@ -12,6 +12,8 @@ import (
 	"github.com/coder/websocket"
 )
 
+const expectedSubprotocolCount = 2 // devbridge-v1 + jwt-token
+
 func TestParseSSHCloseError(t *testing.T) {
 	tests := []struct {
 		name string
@@ -53,29 +55,36 @@ func TestParseSSHCloseError(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := parseSSHCloseError(tt.err)
-
-			if errors.Is(tt.want, ErrQuotaExceeded) ||
-				errors.Is(tt.want, ErrTunnelNotFound) ||
-				errors.Is(tt.want, ErrDuplicateHost) {
-				if !errors.Is(got, tt.want) {
-					t.Fatalf("parseSSHCloseError() = %v, want %v", got, tt.want)
-				}
-				return
-			}
-
-			var gotCE, wantCE websocket.CloseError
-			gotOK := errors.As(got, &gotCE)
-			wantOK := errors.As(tt.want, &wantCE)
-			if !gotOK && !wantOK {
-				if got.Error() != tt.want.Error() {
-					t.Fatalf("parseSSHCloseError() = %q, want %q", got, tt.want)
-				}
-				return
-			}
-			if gotOK != wantOK || gotCE != wantCE {
-				t.Fatalf("parseSSHCloseError() = %v (AsCloseErr=%v), want %v (AsCloseErr=%v)", got, gotOK, tt.want, wantOK)
-			}
+			assertCloseErrorEqual(t, got, tt.want)
 		})
+	}
+}
+
+// assertCloseErrorEqual compares a parseSSHCloseError result against the
+// wanted error: sentinel errors match via errors.Is, other errors by value
+// or CloseError structure.
+func assertCloseErrorEqual(t *testing.T, got, want error) {
+	t.Helper()
+	if errors.Is(want, ErrQuotaExceeded) ||
+		errors.Is(want, ErrTunnelNotFound) ||
+		errors.Is(want, ErrDuplicateHost) {
+		if !errors.Is(got, want) {
+			t.Fatalf("parseSSHCloseError() = %v, want %v", got, want)
+		}
+		return
+	}
+
+	var gotCE, wantCE websocket.CloseError
+	gotOK := errors.As(got, &gotCE)
+	wantOK := errors.As(want, &wantCE)
+	if !gotOK && !wantOK {
+		if got.Error() != want.Error() {
+			t.Fatalf("parseSSHCloseError() = %q, want %q", got, want)
+		}
+		return
+	}
+	if gotOK != wantOK || gotCE != wantCE {
+		t.Fatalf("parseSSHCloseError() = %v (AsCloseErr=%v), want %v (AsCloseErr=%v)", got, gotOK, want, wantOK)
 	}
 }
 
@@ -90,7 +99,7 @@ func TestBuildWSHeader(t *testing.T) {
 	if got := hdr.Get("User-Agent"); got != "devbridge-cli/test (Linux/amd64; stable)" {
 		t.Fatalf("User-Agent = %q, want version header injected", got)
 	}
-	if len(sub) != 2 || sub[0] != subprotocolDevBridge || sub[1] != "jwt-token" {
+	if len(sub) != expectedSubprotocolCount || sub[0] != subprotocolDevBridge || sub[1] != "jwt-token" {
 		t.Fatalf("subprotocols = %v, want [%q jwt-token]", sub, subprotocolDevBridge)
 	}
 

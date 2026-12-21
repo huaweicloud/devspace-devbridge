@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
+// Package auth handles devbridge API key login, verification, storage, and browser login flow.
 package auth
 
 import (
@@ -12,6 +17,8 @@ func SetOverrideAPIKey(key string) {
 	overrideAPIKey = key
 }
 
+// ReadValidAPIKey returns the stored credential when it is present and its
+// API key still verifies against the server; nil otherwise.
 func ReadValidAPIKey() *Credential {
 	cred := readValidAPIKey()
 	if cred != nil && slog.Default().Enabled(context.Background(), slog.LevelDebug) {

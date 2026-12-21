@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -7,10 +11,10 @@ import (
 	"strconv"
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
+	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/config"
 	"huawei.com/devbridge/internal/i18n"
-
-	"github.com/spf13/cobra"
 )
 
 // TunnelNotFoundCode is the "tunnel not found" error code agreed with the server.
@@ -79,7 +83,7 @@ var createCmd = &cobra.Command{
 			}
 			return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Tunnel.CreateFailed), err)
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.ID},
 			{i18n.T(i18n.Msg.Tunnel.Name), result.Name},
 			{i18n.T(i18n.Msg.Tunnel.Description), result.Description},
@@ -107,7 +111,7 @@ var showCmd = &cobra.Command{
 		if result.Status != nil {
 			status = *result.Status
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.ID},
 			{i18n.T(i18n.Msg.Tunnel.Name), result.Name},
 			{i18n.T(i18n.Msg.Tunnel.TunnelExpiration), formatTunnelRemaining(int64(result.TunnelExpiration))},
@@ -184,10 +188,17 @@ var deleteAllCmd = &cobra.Command{
 	Short: i18n.T(i18n.Msg.Tunnel.DeleteAllShort),
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
+		if err := confirmOrAbort(cmd, "yes", i18n.T(i18n.Msg.Tunnel.ConfirmDeleteAll)); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeleteAllTunnels(context.Background()); err != nil {
 			return err
 		}
+		if err := config.DeleteDefaultTunnel(); err != nil {
+			return err
+		}
+		fmt.Println(i18n.T(i18n.Msg.Tunnel.DefaultTunnelCleared))
 		fmt.Println(i18n.T(i18n.Msg.Tunnel.TunnelDeletedAll))
 		return nil
 	}),
@@ -207,7 +218,7 @@ var tokenCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.TunnelID},
 			{i18n.T(i18n.Msg.Tunnel.Scope), result.Scope},
 			{i18n.T(i18n.Msg.Tunnel.Token), result.Token},
@@ -264,6 +275,8 @@ func init() {
 
 	tokenCmd.Flags().StringVarP(&tunnelScope, "scope", "s", "", i18n.T(i18n.Msg.Tunnel.FlagScope))
 	_ = tokenCmd.MarkFlagRequired("scope")
+
+	deleteAllCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Tunnel.FlagYes))
 
 	RootCmd.AddCommand(listCmd, createCmd, showCmd, updateCmd, deleteCmd, deleteAllCmd, tokenCmd, setCmd, unsetCmd)
 }
