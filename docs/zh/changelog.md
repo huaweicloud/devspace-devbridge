@@ -5,6 +5,17 @@ description: DevBridge 命令行工具与服务的变更日志。
 
 # 更新日志
 
+## 2026-12-21
+
+### 改进
+
+- `ping` 单次探测失败后不再退出，改为按 `--interval` 持续探测，仅在 SIGINT/SIGTERM 时结束；新增 `--count N` 一次性探测（全部成功退出码 0，任一失败退出码 1）。
+- 技能脚本 `db_ping` 改用 `--count` 并按退出码判定连通性，同时探测 CLI 是否支持 `--count`，旧版 CLI 自动回退 `timeout` 旧路径。
+
+### 修复
+
+- 修复 `db_ping` 在 0.2.2/0.3.0 等不支持 `--count` 的 CLI 上因 unknown flag 失败的问题。
+
 ## 2026-11-23
 
 ### 新增

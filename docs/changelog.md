@@ -5,6 +5,17 @@ description: Changes to the DevBridge CLI and related services.
 
 # Changelog
 
+## 2026-12-21
+
+### Improvements
+
+- `ping` now keeps probing after a failed attempt instead of exiting, continues according to `--interval` until SIGINT/SIGTERM, and adds `--count N` for one-shot probing (exit code 0 when all probes succeed, 1 when any fails).
+- The tunnel skill's `db_ping` uses `--count` and exit-code-based connectivity checks, and probes whether the CLI supports `--count`, falling back to the legacy `timeout` path on older CLI versions.
+
+### Fixes
+
+- Fixed `db_ping` failing with an unknown flag error on CLI versions without `--count` (e.g. 0.2.2/0.3.0).
+
 ## 2026-11-23
 
 ### Added
