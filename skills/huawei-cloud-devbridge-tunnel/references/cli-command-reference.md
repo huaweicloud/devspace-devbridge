@@ -29,17 +29,22 @@ Log in to DevBridge.
 # Interactive login (browser)
 devbridge auth login
 
-# API Key login
-devbridge auth login --api-key <key>
-
-# API Key via environment variable
+# API Key via environment variable (recommended for scripts/automation)
 export HW_API_KEY="<your-api-key>"
 devbridge auth login
+
+# API Key via stdin pipe (keeps the secret out of argv and shell history)
+printf '%s' '<your-api-key>' | devbridge auth login
+
+# API Key flag — leaks into ps / /proc/<pid>/cmdline and shell history
+devbridge auth login --api-key <key>
 ```
 
 | Flag | Description | Required |
 |------|-------------|----------|
 | `--api-key` | API Key | No (alternative to interactive) |
+
+> **Key source priority**: `--api-key` flag > `HW_API_KEY` environment variable > piped stdin (only when stdin is not a terminal).
 
 > **v0.2.x change**: AK/SK login (`--access-key`, `--secret-key`, `--security-token`) has been removed. Use API Key or interactive login. API Keys are managed at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
 

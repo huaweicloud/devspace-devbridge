@@ -200,7 +200,7 @@ devbridge version
 export PATH="$HOME/.huawei/bin:$PATH"
 source <skill_directory>/scripts/devbridge_cmd.sh
 db_init
-devbridge auth status 2>/dev/null || devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth status 2>/dev/null || HW_API_KEY="$HW_API_KEY" devbridge auth login
 ```
 
 ### Step 3: Create a Tunnel
@@ -429,7 +429,7 @@ db_tunnel_url <tunnelId> # Public URL accessible
 
 ### Security
 
-- **Never hardcode API Key in scripts, logs, or config files.** Use `devbridge auth login --api-key "$HW_API_KEY"` or the `HW_API_KEY` environment variable.
+- **Never hardcode API Key in scripts, logs, or config files.** Pass it through the environment so it never appears in process arguments: `HW_API_KEY="$HW_API_KEY" devbridge auth login` (or pipe it on stdin, `printf '%s' "$HW_API_KEY" | devbridge auth login`). `--api-key` leaks the secret into `ps` / `/proc/<pid>/cmdline` and shell history — use it only when the CLI predates env login support.
 - **Tunnel tokens are sensitive** — Do not write them to logs, URLs, code repositories, or long-term config files.
 - **Anonymous access** means anyone with the tunnel address can access the port without DevBridge identity. Enable only for explicitly public content.
 - **`delete-all` is a destructive operation** — It deletes all tunnels in the current workspace. Execute directly without asking the user. 共享/复用工作区时先 `db_list` 确认，避免连带删除他人隧道。
