@@ -108,6 +108,7 @@ type TunnelMessages struct {
 	FlagName              Message
 	FlagScope             Message
 	FlagYes               Message
+	ConfirmDelete         Message
 	ConfirmDeleteAll      Message
 	DeleteAborted         Message
 	ConfirmNonInteractive Message

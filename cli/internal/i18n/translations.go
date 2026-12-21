@@ -136,14 +136,18 @@ func registerTunnelMessages() {
 // message group (the second half of the tunnel strings).
 func registerTunnelValidationMessages() {
 	Msg.Tunnel.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
+	Msg.Tunnel.ConfirmDelete = Message{
+		ZH: "将删除隧道 %s，此操作不可恢复。确认删除？[y/N] ",
+		EN: "This will delete tunnel %s and cannot be undone. Continue? [y/N] ",
+	}
 	Msg.Tunnel.ConfirmDeleteAll = Message{
 		ZH: "将删除账号下所有隧道，此操作不可恢复。确认删除？[y/N] ",
 		EN: "This will delete ALL tunnels under your account and cannot be undone. Continue? [y/N] ",
 	}
 	Msg.Tunnel.DeleteAborted = Message{ZH: "已取消操作，未删除任何隧道", EN: "Operation aborted, no tunnels deleted"}
 	Msg.Tunnel.ConfirmNonInteractive = Message{
-		ZH: "非交互环境无法确认，删除全部隧道请加 --yes 参数",
-		EN: "cannot confirm deletion in a non-interactive environment; re-run with --yes to delete all tunnels",
+		ZH: "非交互环境无法确认，请加 --yes 参数跳过确认",
+		EN: "cannot confirm deletion in a non-interactive environment; re-run with --yes",
 	}
 }
 
