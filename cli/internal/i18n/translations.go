@@ -139,6 +139,10 @@ func registerTunnelMessages() {
 // registerTunnelValidationMessages loads the tunnel validation/error
 // message group (the second half of the tunnel strings).
 func registerTunnelValidationMessages() {
+	Msg.Tunnel.ConfirmDelete = Message{
+		ZH: "将删除隧道 %s，此操作不可恢复。确认删除？[y/N] ",
+		EN: "This will delete tunnel %s and cannot be undone. Continue? [y/N] ",
+	}
 	Msg.Tunnel.ConfirmDeleteAll = Message{
 		ZH: "将删除账号下所有隧道，此操作不可恢复。确认删除？[y/N] ",
 		EN: "This will delete ALL tunnels under your account and cannot be undone. Continue? [y/N] ",
