@@ -276,7 +276,7 @@ func init() {
 	tokenCmd.Flags().StringVarP(&tunnelScope, "scope", "s", "", i18n.T(i18n.Msg.Tunnel.FlagScope))
 	_ = tokenCmd.MarkFlagRequired("scope")
 
-	deleteAllCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Tunnel.FlagYes))
+	deleteAllCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Common.FlagYes))
 
 	RootCmd.AddCommand(listCmd, createCmd, showCmd, updateCmd, deleteCmd, deleteAllCmd, tokenCmd, setCmd, unsetCmd)
 }

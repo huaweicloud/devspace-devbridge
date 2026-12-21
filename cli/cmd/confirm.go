@@ -41,7 +41,7 @@ func confirmOrAbort(cmd *cobra.Command, flagNameYes, prompt string) error {
 		return nil
 	}
 	if !confirmIsTTY(os.Stdin) {
-		return fmt.Errorf("%s", i18n.T(i18n.Msg.Tunnel.ConfirmNonInteractive))
+		return fmt.Errorf("%s", i18n.T(i18n.Msg.Common.ConfirmNonInteractive))
 	}
 	fmt.Print(prompt)
 	if confirmReader == nil {
@@ -49,11 +49,11 @@ func confirmOrAbort(cmd *cobra.Command, flagNameYes, prompt string) error {
 	}
 	line, err := confirmReader.ReadString('\n')
 	if err != nil && line == "" {
-		return fmt.Errorf("%s", i18n.T(i18n.Msg.Tunnel.DeleteAborted))
+		return fmt.Errorf("%s", i18n.T(i18n.Msg.Common.DeleteAborted))
 	}
 	answer := strings.ToLower(strings.TrimSpace(line))
 	if answer == "y" || answer == "yes" {
 		return nil
 	}
-	return fmt.Errorf("%s", i18n.T(i18n.Msg.Tunnel.DeleteAborted))
+	return fmt.Errorf("%s", i18n.T(i18n.Msg.Common.DeleteAborted))
 }

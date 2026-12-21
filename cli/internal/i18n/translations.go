@@ -41,6 +41,9 @@ func registerCommonMessages() {
 		ZH: "当前 CLI 版本过低，请升级后重试",
 		EN: "your CLI version is too old, please upgrade and retry",
 	}
+	Msg.Common.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
+	Msg.Common.ConfirmNonInteractive = Message{ZH: "非交互环境无法确认，请加 --yes 参数后重试", EN: "cannot confirm in a non-interactive environment; re-run with --yes"}
+	Msg.Common.DeleteAborted = Message{ZH: "已取消操作，未执行删除", EN: "Operation aborted, nothing was deleted"}
 }
 
 // registerAuthMessages loads its message group into Msg.
@@ -136,15 +139,9 @@ func registerTunnelMessages() {
 // registerTunnelValidationMessages loads the tunnel validation/error
 // message group (the second half of the tunnel strings).
 func registerTunnelValidationMessages() {
-	Msg.Tunnel.FlagYes = Message{ZH: "跳过确认直接执行", EN: "Skip confirmation and execute directly"}
 	Msg.Tunnel.ConfirmDeleteAll = Message{
 		ZH: "将删除账号下所有隧道，此操作不可恢复。确认删除？[y/N] ",
 		EN: "This will delete ALL tunnels under your account and cannot be undone. Continue? [y/N] ",
-	}
-	Msg.Tunnel.DeleteAborted = Message{ZH: "已取消操作，未删除任何隧道", EN: "Operation aborted, no tunnels deleted"}
-	Msg.Tunnel.ConfirmNonInteractive = Message{
-		ZH: "非交互环境无法确认，删除全部隧道请加 --yes 参数",
-		EN: "cannot confirm deletion in a non-interactive environment; re-run with --yes to delete all tunnels",
 	}
 }
 
@@ -179,7 +176,7 @@ func registerPortMessages() {
 	}
 	Msg.Port.AddFailed = Message{ZH: "添加端口 %d 失败: %w", EN: "failed to add port %d: %w"}
 	Msg.Port.DeleteFailed = Message{ZH: "删除端口 %d 失败: %w", EN: "failed to delete port %d: %w"}
-
+	Msg.Port.ConfirmDeletePort = Message{ZH: "删除端口 %d（隧道 %s）？此操作不可恢复，确认删除？[y/N] ", EN: "Delete port %d from tunnel %s? This action cannot be undone. Continue? [y/N] "}
 }
 
 // registerLimitsMessages loads its message group into Msg.
