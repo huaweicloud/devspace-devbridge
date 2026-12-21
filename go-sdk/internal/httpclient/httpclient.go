@@ -76,6 +76,8 @@ type Client struct {
 	Logger  *slog.Logger
 }
 
+const apiRequestTimeout = 30 * time.Second // overall REST request timeout
+
 // New creates an HTTP client. When httpClient is nil a default client with a
 // 30s timeout is created; otherwise the caller-provided client is used.
 func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *Client {
@@ -84,7 +86,7 @@ func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *
 	}
 	if httpClient == nil {
 		httpClient = &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: apiRequestTimeout,
 		}
 	}
 	return &Client{
@@ -95,20 +97,48 @@ func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *
 	}
 }
 
+// Get performs a GET request and unmarshals the JSON response into result.
 func (c *Client) Get(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodGet, path, nil, result)
 }
 
+// Post performs a POST request with a JSON body and unmarshals the JSON response into result.
 func (c *Client) Post(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, http.MethodPost, path, body, result)
 }
 
+// Put performs a PUT request with a JSON body and unmarshals the JSON response into result.
 func (c *Client) Put(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, http.MethodPut, path, body, result)
 }
 
+// Delete performs a DELETE request and unmarshals the JSON response into result.
 func (c *Client) Delete(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodDelete, path, nil, result)
+}
+
+// interpretErrorResponse converts a non-2xx response into its typed error:
+// an embedded APIError when present, otherwise a plain HTTP error annotated
+// with the X-Served-By origin and request ID (when the response came from the
+// tunnel path rather than a firewall/LB/CDN interceptor).
+func (c *Client) interpretErrorResponse(resp *http.Response, respBody []byte) error {
+	if apiErr := parseAPIError(respBody); apiErr != nil {
+		return apiErr
+	}
+	// No X-Served-By: the response did not come from the tunnel (likely
+	// blocked by firewall/LB/CDN); only then attach origin/request ID.
+	servedBy := resp.Header.Get(headerServedBy)
+	if servedBy == "" {
+		return fmt.Errorf(i18n.T(i18n.MsgNotReachedTunnel))
+	}
+	// X-DevBridge-Error-Origin is a custom header WAF/ELB won't rewrite, so
+	// it beats Server; "service" marks the tunneled service's own response.
+	if resp.Header.Get(headerErrorOrigin) == "service" {
+		return fmt.Errorf(i18n.T(i18n.MsgServiceHTTPErrorWithMeta),
+			resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
+	}
+	return fmt.Errorf(i18n.T(i18n.MsgServerHTTPErrorWithMeta),
+		resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
 }
 
 // Do sends an HTTP request and handles the response.
@@ -140,7 +170,11 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any) 
 	if err != nil {
 		return fmt.Errorf(i18n.T(i18n.MsgHTTPRequestFailed), err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			c.Logger.Debug("http response body close failed", "err", err)
+		}
+	}()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -154,23 +188,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any) 
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		if apiErr := parseAPIError(respBody); apiErr != nil {
-			return apiErr
-		}
-		// No X-Served-By: the response did not come from the tunnel (likely
-		// blocked by firewall/LB/CDN); only then attach origin/request ID.
-		servedBy := resp.Header.Get(headerServedBy)
-		if servedBy == "" {
-			return fmt.Errorf(i18n.T(i18n.MsgNotReachedTunnel))
-		}
-		// X-DevBridge-Error-Origin is a custom header WAF/ELB won't rewrite, so
-		// it beats Server; "service" marks the tunneled service's own response.
-		if resp.Header.Get(headerErrorOrigin) == "service" {
-			return fmt.Errorf(i18n.T(i18n.MsgServiceHTTPErrorWithMeta),
-				resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
-		}
-		return fmt.Errorf(i18n.T(i18n.MsgServerHTTPErrorWithMeta),
-			resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
+		return c.interpretErrorResponse(resp, respBody)
 	}
 
 	if result != nil && len(respBody) > 0 {

@@ -1,3 +1,8 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
+// Package cmd implements the devbridge CLI command tree (auth, tunnel, port, connect).
 package cmd
 
 import (
@@ -6,6 +11,7 @@ import (
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/auth"
 	"huawei.com/devbridge/internal/config"
 	"huawei.com/devbridge/internal/i18n"
@@ -17,7 +23,9 @@ var hcLoginAPIKey string
 // SDK client. The API key is resolved in the cmd layer so that the config
 // package does not need to depend on the auth package (which would introduce
 // an import cycle).
-func newSDKClient() *devbridge.Devbridge {
+//
+// It is a variable so tests can substitute a client pointing at a test server.
+var newSDKClient = func() *devbridge.Devbridge {
 	var apiKey string
 	if cred := auth.ReadValidAPIKey(); cred != nil {
 		apiKey = cred.APIKey

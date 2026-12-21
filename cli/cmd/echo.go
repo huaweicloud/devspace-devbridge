@@ -1,9 +1,14 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -12,10 +17,15 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/i18n"
 	"huawei.com/devbridge/internal/netutil"
+)
 
-	"github.com/spf13/cobra"
+const (
+	echoPingTimeout       = 10 * time.Second
+	defaultPingIntervalMS = 1000
 )
 
 var (
@@ -94,7 +104,7 @@ var echoCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 
-		if cmd.Flags().Changed("port") && (echoPort < 1 || echoPort > 65535) {
+		if cmd.Flags().Changed("port") && (echoPort < minPort || echoPort > maxPort) {
 			return fmt.Errorf(i18n.T(i18n.Msg.Echo.InvalidPortNumber), echoPort)
 		}
 		listenAddr := fmt.Sprintf("%s:%d", echoInterface, echoPort)
@@ -123,7 +133,7 @@ var pingCmd = &cobra.Command{
 		defer stop()
 
 		probe := func(ctx context.Context, uri string) *netutil.PingResult {
-			return netutil.PingURI(ctx, uri, 10*time.Second)
+			return netutil.PingURI(ctx, uri, echoPingTimeout)
 		}
 		_, err := runPingLoop(ctx, uri, probe, interval, pingCount, cmd.OutOrStdout())
 		return err
@@ -155,7 +165,9 @@ func handleHTTPEcho(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(sb.String()))
+	if _, err := w.Write([]byte(sb.String())); err != nil {
+		slog.Debug("echo response write failed", "err", err)
+	}
 }
 
 func init() {
@@ -163,7 +175,8 @@ func init() {
 	echoCmd.Flags().StringVarP(&echoInterface, "interface", "i", "127.0.0.1", i18n.T(i18n.Msg.Common.FlagInterface))
 	RootCmd.AddCommand(echoCmd)
 
-	pingCmd.Flags().IntVarP(&pingInterval, "interval", "i", 1000, i18n.T(i18n.Msg.Common.FlagPingInterval))
+	pingCmd.Flags().IntVarP(&pingInterval, "interval", "i",
+		defaultPingIntervalMS, i18n.T(i18n.Msg.Common.FlagPingInterval))
 	pingCmd.Flags().IntVar(&pingCount, "count", 0, i18n.T(i18n.Msg.Common.FlagPingCount))
 	RootCmd.AddCommand(pingCmd)
 }
