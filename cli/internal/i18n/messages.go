@@ -107,6 +107,9 @@ type TunnelMessages struct {
 	FlagExpiration        Message
 	FlagName              Message
 	FlagScope             Message
+	HostOnlineStatus      Message
+	StatusOnline          Message
+	StatusOffline         Message
 	ConfirmDelete         Message
 	ConfirmDeleteAll      Message
 }
@@ -136,6 +139,7 @@ type PortMessages struct {
 	InvalidProtocol       Message
 	AddFailed             Message
 	DeleteFailed          Message
+	PortChangeHint        Message
 	ConfirmDeletePort     Message
 }
 

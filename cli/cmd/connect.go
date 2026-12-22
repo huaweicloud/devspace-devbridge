@@ -138,7 +138,12 @@ func resolveHostTunnelPorts(cmd *cobra.Command, args []string) (string, []int, e
 	client := newSDKClient()
 
 	if len(args) > 0 && args[0] != "" {
-		return listTunnelPorts(client, args[0])
+		// Validate the tunnel has ports, but return nil so the Host keeps the
+		// port set up to date at runtime through the REST API (Issue #50).
+		if _, _, err := listTunnelPorts(client, args[0]); err != nil {
+			return "", nil, err
+		}
+		return args[0], nil, nil
 	}
 
 	if !cmd.Flags().Changed("ports") {
@@ -146,7 +151,12 @@ func resolveHostTunnelPorts(cmd *cobra.Command, args []string) (string, []int, e
 		if err != nil {
 			return "", nil, fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Connect.NoTunnelIDNoPorts), err)
 		}
-		return listTunnelPorts(client, defaultID)
+		// Same as above: API-resolved ports stay dynamic so the running Host
+		// keeps refreshing them instead of pinning a static snapshot.
+		if _, _, err := listTunnelPorts(client, defaultID); err != nil {
+			return "", nil, err
+		}
+		return defaultID, nil, nil
 	}
 
 	if err := validatePorts(hostPorts); err != nil {
