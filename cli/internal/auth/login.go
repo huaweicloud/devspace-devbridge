@@ -14,6 +14,8 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"runtime"
 	"time"
 
 	"github.com/cli/browser"
@@ -61,6 +63,7 @@ var (
 const (
 	loginOriginParam = "devbridge"
 	loginPageURL     = "%s/space/devbridge/redirect?%s"
+	apiKeyPagePath   = "/space/devbridge?tab=apikey"
 	envHWAPIKey      = "HW_API_KEY"
 
 	loginSuccessCode = "0000"
@@ -71,6 +74,17 @@ const (
 
 // LoginURL is the Huawei Cloud developer-station page that starts the browser login flow.
 var LoginURL = "https://devstation.ulanqab.huawei.com"
+
+// browserSessionAvailable reports whether a graphical session exists for a
+// browser login to make sense. Headless Linux (no DISPLAY, no WAYLAND_DISPLAY)
+// cannot open a browser even when xdg-open exists, so the CLI skips the wait
+// loop entirely and points at the API key path instead.
+func browserSessionAvailable(getenv func(string) string, goos string) bool {
+	if goos != "linux" {
+		return true
+	}
+	return getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
+}
 
 // buildLoginRedirectURL assembles the developer-station login page URL with
 // the local callback port and UI-language parameters.
@@ -92,10 +106,11 @@ func openLoginPage(redirectURL string) error {
 	slog.Debug(i18n.T(i18n.Msg.Auth.OpenBrowser))
 	if err := browser.OpenURL(redirectURL); err != nil {
 		slog.Debug("open browser failed", "err", err)
-		apikeyPageURL := LoginURL + "/space/devbridge?tab=apikey"
+		apikeyPageURL := LoginURL + apiKeyPagePath
 		return fmt.Errorf(i18n.T(i18n.Msg.Auth.NoBrowserHint), apikeyPageURL)
 	}
 	slog.Debug(i18n.T(i18n.Msg.Auth.BrowserOpened))
+	fmt.Println(fmt.Sprintf(i18n.T(i18n.Msg.Auth.LoginWaitHint), LoginURL+apiKeyPagePath))
 	return nil
 }
 
@@ -135,11 +150,17 @@ func waitForLoginCallback(listener net.Listener) (Credential, *UserInfo, error) 
 	case err := <-errCh:
 		return Credential{}, nil, err
 	case <-ctx.Done():
-		return Credential{}, nil, errLoginTimeout
+		return Credential{}, nil, fmt.Errorf("%w\n%s", errLoginTimeout, fmt.Sprintf(i18n.T(i18n.Msg.Auth.LoginTimeoutHint), LoginURL+apiKeyPagePath))
 	}
 }
 
 func hcBrowserLogin() (Credential, *UserInfo, error) {
+	// Headless Linux cannot open a browser at all (even when xdg-open exists):
+	// fail fast with the API key guidance instead of waiting out the timeout.
+	if !browserSessionAvailable(os.Getenv, runtime.GOOS) {
+		return Credential{}, nil, fmt.Errorf(i18n.T(i18n.Msg.Auth.NoBrowserHint), LoginURL+apiKeyPagePath)
+	}
+
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return Credential{}, nil, err
@@ -204,7 +225,7 @@ func parseLoginCallbackBody(body []byte) (callbackResponse, error) {
 		return callbackResponse{}, err
 	}
 	if envelope.ErrorCode != loginSuccessCode {
-		apikeyPageURL := LoginURL + "/space/devbridge?tab=apikey"
+		apikeyPageURL := LoginURL + apiKeyPagePath
 		return callbackResponse{}, fmt.Errorf("%s: %w\n%s", i18n.T(i18n.Msg.Auth.LoginFailed), &loginError{
 			Code:    envelope.ErrorCode,
 			Message: envelope.ErrorMsg,

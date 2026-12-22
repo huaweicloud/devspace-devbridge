@@ -53,6 +53,8 @@ type AuthMessages struct {
 	OpenBrowser         Message
 	BrowserOpened       Message
 	NoBrowserHint       Message
+	LoginWaitHint       Message
+	LoginTimeoutHint     Message
 	LoginShort          Message
 	LoggedInHuaweiCloud Message
 	LoginErrorHint      Message

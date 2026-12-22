@@ -61,6 +61,23 @@ func registerAuthMessages() {
 		EN: "No browser available, please login manually. API Key management page: %s\n" +
 			"For example: ./devbridge auth login --api-key=YOUR_API_KEY",
 	}
+	Msg.Auth.LoginWaitHint = Message{
+		ZH: "已打开浏览器，正在等待登录回调（按 Ctrl+C 取消）。如无浏览器或无法打开，" +
+			"请使用 API Key 登录：./devbridge auth login --api-key=YOUR_API_KEY 或设置 HW_API_KEY 环境变量。" +
+			"API Key 管理页面: %s",
+		EN: "Browser opened, waiting for login callback (press Ctrl+C to cancel). If no browser is " +
+			"available or it cannot be opened, log in with an API key: " +
+			"./devbridge auth login --api-key=YOUR_API_KEY or set the HW_API_KEY environment variable. " +
+			"API Key management page: %s",
+	}
+	Msg.Auth.LoginTimeoutHint = Message{
+		ZH: "登录超时。请重试，或改用 API Key 登录：\n" +
+			"    ./devbridge auth login --api-key=YOUR_API_KEY 或设置 HW_API_KEY 环境变量。\n" +
+			"    API Key 管理页面: %s",
+		EN: "Login timed out. Please retry, or log in with an API key instead:\n" +
+			"    ./devbridge auth login --api-key=YOUR_API_KEY or set the HW_API_KEY environment variable.\n" +
+			"    API Key management page: %s",
+	}
 	Msg.Auth.LoginShort = Message{ZH: "登录华为云", EN: "Login to Huawei Cloud"}
 	Msg.Auth.LoginErrorHint = Message{
 		ZH: "请前往管理页面删除 API Key 后重试。API Key 管理页面: %s",
