@@ -29,11 +29,11 @@ var (
 		ZH: "服务访问地址: https://%s-<port>.%s\n",
 		EN: "Access your service at: https://%s-<port>.%s\n",
 	}
-	MsgHostingPort       = Message{ZH: "托管端口: %s%d%s\n", EN: "Hosting port: %s%d%s\n"}
-	MsgTunnelURL         = Message{ZH: "隧道 URL: https://%s-%d.%s\n", EN: "Tunnel URL: https://%s-%d.%s\n"}
-	MsgPortsHotReloaded  = Message{ZH: "端口集已刷新: 新增 [%s], 移除 [%s], 当前 [%s]\n", EN: "Port set refreshed: added [%s], removed [%s], current [%s]\n"}
-	MsgReadyToAccept     = Message{ZH: "已就绪，等待连接", EN: "Ready to accept connections"}
-	MsgGatewayRejected   = Message{
+	MsgHostingPort      = Message{ZH: "托管端口: %s%d%s\n", EN: "Hosting port: %s%d%s\n"}
+	MsgTunnelURL        = Message{ZH: "隧道 URL: https://%s-%d.%s\n", EN: "Tunnel URL: https://%s-%d.%s\n"}
+	MsgPortsHotReloaded = Message{ZH: "端口集已刷新: 新增 [%s], 移除 [%s], 当前 [%s]\n", EN: "Port set refreshed: added [%s], removed [%s], current [%s]\n"}
+	MsgReadyToAccept    = Message{ZH: "已就绪，等待连接", EN: "Ready to accept connections"}
+	MsgGatewayRejected  = Message{
 		ZH: "连接被网关拒绝: %s，正在重试...\n",
 		EN: "Connection rejected by gateway: %s, retrying...\n",
 	}
@@ -50,8 +50,12 @@ var (
 		ZH: "WebSocket 连接失败（已重试 %d 次）: %w",
 		EN: "websocket dial failed after %d retries: %w",
 	}
-	MsgInvalidExpiration  = Message{ZH: "有效期必须是 1-720 小时，当前为 %d", EN: "expiration must be 1-720 hours, got %d"}
-	MsgReconnectExhausted = Message{ZH: "重连 %d 次后仍失败: %w", EN: "reconnect failed after %d attempts: %w"}
+	MsgInvalidExpiration       = Message{ZH: "有效期必须是 1-720 小时，当前为 %d", EN: "expiration must be 1-720 hours, got %d"}
+	MsgReconnectExhausted      = Message{ZH: "重连 %d 次后仍失败: %w", EN: "reconnect failed after %d attempts: %w"}
+	MsgQuotaExceededRetryAfter = Message{
+		ZH: "网关建议 %s 后重试",
+		EN: "gateway suggests retrying after %s",
+	}
 	// MsgHostKeyFailed and MsgOuterSSHFailed are interpolated as plain string
 	// arguments of a constant template (fmt.Errorf("%s: %w", i18n.T(...), err)),
 	// so their copy must stay placeholder-free: i18n.T does no formatting and a

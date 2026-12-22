@@ -134,7 +134,7 @@ The output includes:
 - limits on the number of tunnels, ports, and Hosts
 - tunnel bandwidth limit
 - per-port HTTP request-rate limit
-- per-port connection limit
+- concurrent connections per tunnel
 
 `limits` is an account-level view and does not include per-tunnel Host status. To check whether a specific tunnel currently has a Host, use `devbridge show <tunnelId>`, which reports the **Host Online Status** field.
 
@@ -159,10 +159,10 @@ exits with code `0`. A single failed probe does not stop the command: the error
 line is printed, probing continues at the configured interval, and a recovering
 tunnel shows successful lines again.
 
-| Command                       | Description                                                            |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `devbridge ping <uri>`        | Probe continuously until interrupted, default interval of 1000 ms.      |
-| `devbridge ping <uri> -i 500` | Specify the probe interval in milliseconds.                            |
+| Command                          | Description                                                             |
+| -------------------------------- | ----------------------------------------------------------------------- |
+| `devbridge ping <uri>`           | Probe continuously until interrupted, default interval of 1000 ms.      |
+| `devbridge ping <uri> -i 500`    | Specify the probe interval in milliseconds.                             |
 | `devbridge ping <uri> --count 1` | Probe exactly N times, then exit (0 if all succeeded, 1 if any failed). |
 
 `--count 0` (the default) means probe until interrupted. Configuration errors

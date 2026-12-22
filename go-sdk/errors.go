@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/httpclient"
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/i18n"
@@ -48,6 +49,32 @@ var ErrDuplicateHost = errors.New("host already connected for this tunnel")
 
 // ErrQuotaExceeded reports an exhausted account quota (tunnels or concurrent connections).
 var ErrQuotaExceeded = errors.New("account quota exceeded")
+
+// QuotaExceededError carries the gateway's retry hint from a WebSocket 4001
+// close reason (for example "retry after 1s"). It unwraps to ErrQuotaExceeded
+// so errors.Is keeps matching; the reconnect loop still treats quota rejection
+// as terminal, and callers can read RetryAfter to decide when to retry.
+type QuotaExceededError struct {
+	RetryAfter time.Duration
+	Reason     string
+}
+
+func (e *QuotaExceededError) Error() string {
+	if e.RetryAfter > 0 {
+		hint := fmt.Sprintf(i18n.T(i18n.MsgQuotaExceededRetryAfter), e.RetryAfter.String())
+		if reason := strings.TrimSpace(e.Reason); reason != "" {
+			return fmt.Sprintf("%s (%s: %s)", ErrQuotaExceeded.Error(), hint, reason)
+		}
+		return fmt.Sprintf("%s (%s)", ErrQuotaExceeded.Error(), hint)
+	}
+	if reason := strings.TrimSpace(e.Reason); reason != "" {
+		return fmt.Sprintf("%s: %s", ErrQuotaExceeded.Error(), reason)
+	}
+	return ErrQuotaExceeded.Error()
+}
+
+// Unwrap lets errors.Is(err, ErrQuotaExceeded) succeed.
+func (e *QuotaExceededError) Unwrap() error { return ErrQuotaExceeded }
 
 // ErrInvalidTunnelID reports a tunnel id that failed validation.
 var ErrInvalidTunnelID = errors.New("invalid tunnel id")

@@ -37,11 +37,11 @@
 
 ## 验证计划
 
-| 范围 | 命令 | 结果 |
-| ---- | ---- | ---- |
-| go-sdk | `go build ./... && go vet ./... && go test -race ./...` | 通过 |
-| cli | `go build ./... && go vet ./... && go test ./...` | 通过 |
-| docs | `npm run lint:docs` | 通过 |
+| 范围   | 命令                                                                | 结果                            |
+| ------ | ------------------------------------------------------------------- | ------------------------------- |
+| go-sdk | `go build ./... && go vet ./... && go test -race ./...`             | 通过                            |
+| cli    | `go build ./... && go vet ./... && go test ./...`                   | 通过                            |
+| docs   | `npm run lint:docs`                                                 | 通过                            |
 | 端到端 | 真实隧道执行 `port create` + `curl -w '%{http_code} %{time_total}'` | 本环境无凭据/网关不可达，未执行 |
 
 ## 测试覆盖
