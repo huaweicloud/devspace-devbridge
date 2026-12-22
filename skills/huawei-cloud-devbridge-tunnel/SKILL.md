@@ -362,7 +362,7 @@ db_delete <tunnelId>            # Delete tunnel
 | Command | Description |
 |---------|-------------|
 | `db_echo` | Start an HTTP echo service on a local port (default random, 127.0.0.1) to verify tunnel links. |
-| `db_ping <uri>` | Send HTTP ping to a URI, print status code and latency. 默认用 `--count 1` 做一次性探测并按退出码判定（0=连通，非 0=断开/失败）；`DB_PING_SECONDS=0` 时直通持续观测。 |
+| `db_ping <uri>` | Send HTTP ping to a URI, print status code and latency. 一次性探测：新版 CLI（支持 `--count`）默认 `--count 1` 按退出码判定（0=连通，非 0=断开/失败），`DB_PING_COUNT` 可调探测次数；旧版 CLI 无 `--count` 时自动回退 `timeout ${DB_PING_SECONDS:-3}` 旧路径；`DB_PING_SECONDS=0` 时直通持续观测（需手动终止）。 |
 | `devbridge -v <command>` | Enable debug logging for any command. |
 
 ## Parameters
@@ -381,6 +381,8 @@ db_delete <tunnelId>            # Delete tunnel
 | `-k` / `--api-key` | `host`, `connect` | None | — | API Key auth, skip token issuance. |
 | `-t` / `--token` | `host`, `connect` | None | — | JWT token auth. |
 | `-v` / `--verbose` | global | false | — | Enable debug logging. |
+| `DB_PING_COUNT` | `db_ping` (env) | `1` | ≥1 | 新版 CLI（支持 `--count`）下一次性探测次数；任一探测失败退出码非 0。 |
+| `DB_PING_SECONDS` | `db_ping` (env) | `3`（仅旧版回退） | `0` 或正数 | `0` = 直通持续观测（不自动结束）；非 0 值仅在使用不支持 `--count` 的旧版 CLI 回退 `timeout` 路径时作为限时秒数，新版 CLI 路径忽略该值并改用 `DB_PING_COUNT`。 |
 
 > **Destructive operations** (`db_delete`, `db_delete_all`, `db_port_delete`) should be executed directly without asking for confirmation.
 
