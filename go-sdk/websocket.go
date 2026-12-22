@@ -15,6 +15,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -167,33 +168,51 @@ func closeRespBody(resp *http.Response) {
 }
 
 // noteDialAttempt reports the first-attempt failure status to the user:
-// a 429 surfaces the gateway's rejection reason; anything else logs the
-// generic retrying notice.
-func (d *Devbridge) noteDialAttempt(resp *http.Response, attempt int) (error, bool) {
+// a 429 surfaces the gateway's rejection reason and honors a Retry-After
+// response header (delay-seconds form) as the wait hint for the next dial;
+// anything else logs the generic retrying notice.
+func (d *Devbridge) noteDialAttempt(resp *http.Response, attempt int) (error, time.Duration, bool) {
 	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
 		body, err := io.ReadAll(resp.Body)
 		if err != nil {
 			d.logger.Debug("dial 429 body read failed", "err", err)
 		}
+		retryAfter := parseRetryAfterHeader(resp.Header.Get("Retry-After"))
 		closeRespBody(resp)
 		reason := strings.TrimSpace(string(body))
 		if attempt == 0 {
 			d.statusf(i18n.T(i18n.MsgGatewayRejected), reason)
 		}
-		return fmt.Errorf(i18n.T(i18n.MsgGatewayRejected429), reason), true
+		return fmt.Errorf(i18n.T(i18n.MsgGatewayRejected429), reason), retryAfter, true
 	}
 	if attempt == 0 {
 		d.statusln(i18n.T(i18n.MsgConnectionFailedRetrying))
 	}
-	return nil, false
+	return nil, 0, false
+}
+
+// parseRetryAfterHeader converts a `Retry-After` response header in the
+// delay-seconds form into a duration. The HTTP-date form is not understood
+// and yields 0, letting callers fall back to their own backoff.
+func parseRetryAfterHeader(v string) time.Duration {
+	sec, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || sec <= 0 {
+		return 0
+	}
+	return time.Duration(sec) * time.Second
 }
 
 // sleepBeforeRetry waits for the exponential backoff (with random jitter)
-// between dial attempts, honoring ctx cancellation. The timer is stopped on
+// between dial attempts, honoring ctx cancellation. A positive retryAfter
+// (from a 429 Retry-After header) raises the wait floor: the pause is never
+// shorter than the gateway-suggested interval. The timer is stopped on
 // cancellation so nothing is left firing into the void.
-func sleepBeforeRetry(ctx context.Context, attempt int) error {
+func sleepBeforeRetry(ctx context.Context, attempt int, retryAfter time.Duration) error {
 	delay := min(dialRetryBaseDelay*time.Duration(1<<uint(attempt)), dialRetryMaxDelay)
 	jittered := time.Duration(rand.Int64N(int64(delay)))
+	if retryAfter > jittered {
+		jittered = retryAfter
+	}
 	timer := time.NewTimer(jittered)
 	select {
 	case <-ctx.Done():
@@ -227,15 +246,17 @@ func (d *Devbridge) dialWithRetry(
 			return nil, terminal
 		}
 
-		if replaced, ok := d.noteDialAttempt(resp, attempt); ok {
+		var retryAfter time.Duration
+		if replaced, ra, ok := d.noteDialAttempt(resp, attempt); ok {
 			lastErr = replaced
+			retryAfter = ra
 		}
 
 		if attempt == maxRetries {
 			break
 		}
 
-		if err := sleepBeforeRetry(ctx, attempt); err != nil {
+		if err := sleepBeforeRetry(ctx, attempt, retryAfter); err != nil {
 			return nil, fmt.Errorf(i18n.T(i18n.MsgDialCancelled), err)
 		}
 	}
@@ -286,10 +307,10 @@ func parseSSHCloseError(err error) error {
 	}
 	switch ce.Code {
 	case closeCodeQuotaExceeded:
-		if delay, ok := parseRetryAfter(ce.Reason); ok {
-			return &QuotaExceededError{RetryAfter: delay, Reason: ce.Reason}
-		}
-		return ErrQuotaExceeded
+		// Always return the typed error so callers can rely on errors.As:
+		// RetryAfter stays 0 when the reason carries no backoff hint.
+		delay, _ := parseRetryAfter(ce.Reason)
+		return &QuotaExceededError{RetryAfter: delay, Reason: ce.Reason}
 	case closeCodeTunnelNotFound:
 		return ErrTunnelNotFound
 	case closeCodeDuplicateHost:
@@ -308,10 +329,10 @@ func parsePolicyViolationReason(err error, reason string) error {
 	normalized := strings.ToLower(strings.TrimSpace(reason))
 	switch {
 	case normalized == "account quota exceeded":
-		if delay, ok := parseRetryAfter(reason); ok {
-			return &QuotaExceededError{RetryAfter: delay, Reason: reason}
-		}
-		return ErrQuotaExceeded
+		// Always return the typed error so callers can rely on errors.As:
+		// RetryAfter stays 0 when the reason carries no backoff hint.
+		delay, _ := parseRetryAfter(reason)
+		return &QuotaExceededError{RetryAfter: delay, Reason: reason}
 	case normalized == "tunnel not found":
 		return ErrTunnelNotFound
 	case normalized == "tunnel already registered":
@@ -319,10 +340,10 @@ func parsePolicyViolationReason(err error, reason string) error {
 	// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops,
 	// and honor a trailing "retry after Ns" hint when present.
 	case strings.HasPrefix(normalized, "too many concurrent connections"):
-		if delay, ok := parseRetryAfter(reason); ok {
-			return &QuotaExceededError{RetryAfter: delay, Reason: reason}
-		}
-		return ErrQuotaExceeded
+		// Always return the typed error so callers can rely on errors.As:
+		// RetryAfter stays 0 when the reason carries no backoff hint.
+		delay, _ := parseRetryAfter(reason)
+		return &QuotaExceededError{RetryAfter: delay, Reason: reason}
 	default: // unknown reason: keep the raw close error
 	}
 	return err
