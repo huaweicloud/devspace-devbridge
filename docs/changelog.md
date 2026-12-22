@@ -5,16 +5,19 @@ description: Changes to the DevBridge CLI and related services.
 
 # Changelog
 
+## 2026-12-22
+
+### Changes
+
+- `ping` now keeps probing after a failed attempt instead of exiting, and continues according to `--interval` until SIGINT/SIGTERM (aligned with `devtunnel ping`). The exit code reflects probe outcomes, as with ICMP ping: 0 when every probe succeeded, 1 when any probe failed (e.g. tunnel disconnected / gateway error / request did not reach the tunnel service).
+- The `--count N` flag added on 2026-12-21 was removed: a one-shot mode is no longer offered; scripts and CI should rely on the exit code of the persistent command (optionally wrapped in `timeout`).
+- The tunnel skill's `db_ping` uses `timeout ${DB_PING_SECONDS:-3}` around the persistent ping and judges connectivity by the exit code; `DB_PING_SECONDS=0` passes the command through for interactive observation.
+
 ## 2026-12-21
 
 ### Improvements
 
-- `ping` now keeps probing after a failed attempt instead of exiting, continues according to `--interval` until SIGINT/SIGTERM, and adds `--count N` for one-shot probing (exit code 0 when all probes succeed, 1 when any fails).
-- The tunnel skill's `db_ping` uses `--count` and exit-code-based connectivity checks, and probes whether the CLI supports `--count`, falling back to the legacy `timeout` path on older CLI versions.
-
-### Fixes
-
-- Fixed `db_ping` failing with an unknown flag error on CLI versions without `--count` (e.g. 0.2.2/0.3.0).
+- `ping` now keeps probing after a failed attempt instead of exiting, and continues according to `--interval` until SIGINT/SIGTERM.
 
 ## 2026-11-23
 

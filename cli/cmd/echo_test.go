@@ -60,9 +60,9 @@ func TestRunPingLoopContinuesAfterFailure(t *testing.T) {
 		return next(i)
 	}
 
-	stats, err := runPingLoop(ctx, "http://example.com", probe, time.Millisecond, 0, out)
-	if err != nil {
-		t.Fatalf("runPingLoop returned error: %v", err)
+	stats, err := runPingLoop(ctx, "http://example.com", probe, time.Millisecond, out)
+	if err == nil {
+		t.Fatal("a run that had failed probes must exit non-nil (exit code 1)")
 	}
 	if calls != 3 {
 		t.Fatalf("expected 3 probes, got %d", calls)
@@ -90,7 +90,7 @@ func TestRunPingLoopStopsOnContextCancel(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	stats, err := runPingLoop(ctx, "http://example.com", probe, time.Millisecond, 0, &buf)
+	stats, err := runPingLoop(ctx, "http://example.com", probe, time.Millisecond, &buf)
 	if err != nil {
 		t.Fatalf("runPingLoop returned error: %v", err)
 	}
@@ -102,27 +102,37 @@ func TestRunPingLoopStopsOnContextCancel(t *testing.T) {
 	}
 }
 
-func TestRunPingLoopCountSuccess(t *testing.T) {
+func TestRunPingLoopExitsZeroAfterCancelWhenAllSucceeded(t *testing.T) {
+	seq := []*netutil.PingResult{
+		{StatusText: "200 OK"},
+		{StatusText: "200 OK"},
+	}
+	next := pingResults(seq...)
+
 	var calls int32
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	probe := func(context.Context, string) *netutil.PingResult {
-		atomic.AddInt32(&calls, 1)
-		return &netutil.PingResult{StatusText: "200 OK"}
+		i := atomic.AddInt32(&calls, 1) - 1
+		return next(i)
 	}
 
-	var buf bytes.Buffer
-	stats, err := runPingLoop(context.Background(), "http://example.com", probe, time.Millisecond, 2, &buf)
+	// Cancel the context after the second result line is written.
+	out := &cancelWriter{cancel: cancel, cancelAt: 2}
+	stats, err := runPingLoop(ctx, "http://example.com", probe, time.Millisecond, out)
 	if err != nil {
-		t.Fatalf("runPingLoop returned error: %v", err)
+		t.Fatalf("all-success run must exit nil, got: %v", err)
 	}
 	if calls != 2 {
-		t.Fatalf("expected exactly 2 probes, got %d", calls)
+		t.Fatalf("expected 2 probes, got %d", calls)
 	}
 	if stats.total != 2 || stats.failures != 0 {
 		t.Fatalf("stats = %+v, want total=2 failures=0", stats)
 	}
 }
 
-func TestRunPingLoopCountFailure(t *testing.T) {
+func TestRunPingLoopExitsOneAfterCancelWhenAnyFailed(t *testing.T) {
 	seq := []*netutil.PingResult{
 		{StatusText: "200 OK"},
 		{StatusText: "tunnel disconnected", Err: errors.New("boom")},
@@ -130,21 +140,27 @@ func TestRunPingLoopCountFailure(t *testing.T) {
 	next := pingResults(seq...)
 
 	var calls int32
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	probe := func(context.Context, string) *netutil.PingResult {
 		i := atomic.AddInt32(&calls, 1) - 1
 		return next(i)
 	}
 
-	var buf bytes.Buffer
-	stats, err := runPingLoop(context.Background(), "http://example.com", probe, time.Millisecond, 2, &buf)
+	out := &cancelWriter{cancel: cancel, cancelAt: 2}
+	stats, err := runPingLoop(ctx, "http://example.com", probe, time.Millisecond, out)
 	if err == nil {
-		t.Fatal("expected error when any probe fails in count mode")
+		t.Fatal("a run with any failed probe must exit non-nil (exit code 1)")
 	}
 	if calls != 2 {
-		t.Fatalf("expected exactly 2 probes, got %d", calls)
+		t.Fatalf("expected 2 probes, got %d", calls)
 	}
 	if stats.total != 2 || stats.failures != 1 {
 		t.Fatalf("stats = %+v, want total=2 failures=1", stats)
+	}
+	if !strings.Contains(err.Error(), "failed") && !strings.Contains(err.Error(), "失败") {
+		t.Fatalf("exit error should summarize failures, got: %v", err)
 	}
 }
 

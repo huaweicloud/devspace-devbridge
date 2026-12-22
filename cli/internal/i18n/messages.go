@@ -159,7 +159,6 @@ type CommonMessages struct {
 	FlagEchoPort          Message
 	FlagInterface         Message
 	FlagPingInterval      Message
-	FlagPingCount         Message
 	UpdateLabel           Message
 	UpgradeRequiredHint   Message
 	FlagYes               Message
@@ -195,11 +194,9 @@ type EchoMessages struct {
 	PingResultOK           Message
 	PingResultErr          Message
 	PingFailedSummary      Message
-	PingCompletedSummary   Message
 	InvalidPortNumber      Message
 	IntervalMustBePositive Message
 	InvalidPingURI         Message
-	PingCountNonNegative   Message
 }
 
 // PingMessages holds the connectivity probe strings.

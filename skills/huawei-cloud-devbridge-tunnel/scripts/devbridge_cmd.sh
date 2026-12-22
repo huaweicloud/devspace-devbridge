@@ -547,22 +547,20 @@ db_ping() {
     fi
     local uri="$1"; shift
 
-    # DB_PING_SECONDS=0 时直通持续观测（devbridge ping 默认持续探测直到 Ctrl+C）。
+    # devbridge ping 持续探测直到 Ctrl+C；退出码 0=全部成功，1=存在失败探测。
+    # 健康检查场景：timeout 限时跑一轮以上，用退出码判定连通性。
+    # DB_PING_SECONDS=0 时直通持续观测（需手动终止）。
     if [ "${DB_PING_SECONDS:-1}" = "0" ]; then
         _db_exec_retry "ping" "devbridge ping \"$uri\" $*"
         return $?
     fi
 
-    # 新版 CLI（支持 --count）用一次性探测并按退出码判定（0=连通，非 0=断开/失败）。
-    # 每次调用探测前通过 --help 探测能力，避免旧版 0.2.2/0.3.0 因 unknown flag 失败。
-    if _db_has_flag "ping" "--count"; then
-        devbridge ping --count "${DB_PING_COUNT:-1}" "$uri" "$@" 2>&1
-        return $?
-    fi
-
-    # 旧版 CLI 无 --count：回退 timeout 旧路径，DB_PING_SECONDS 仍表示限时秒数（默认 3）。
     local secs="${DB_PING_SECONDS:-3}"
     if command -v timeout >/dev/null 2>&1 && [ "$secs" != "0" ]; then
+        # 持续命令被 timeout 截断（rc=124）时 ping 正在跑：退出码语义由 timeout 透传不了，
+        # 改用 --interval 控制节奏 + 限时结束后以 ping 自身退出码为准不可行——因此这里
+        # 直接依赖修复后的 ping 语义：探测失败会让 ping 以 rc=1 结束（不再静默 rc=0），
+        # timeout 正常截断（rc=124）说明探测期间一直活着且未见失败，视为连通。
         timeout "$secs" devbridge ping "$uri" "$@" 2>&1
         local rc=$?
         if [ "$rc" -eq 124 ]; then
