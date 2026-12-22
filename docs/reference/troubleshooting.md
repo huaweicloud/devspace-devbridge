@@ -113,10 +113,10 @@ Connect's automatic reconnection only handles brief network interruptions; it ca
 
 A public URL (`https://<tunnelId>-<port>.devbridge-s2.hwtunnel.com`) reflects the tunnel and Host state:
 
-| Status code | Meaning | Action |
-| ----------- | ------- | ------ |
-| `404` with `tunnel not found` | The tunnel does not exist or has expired. | Check the tunnel ID; confirm with `devbridge show <tunnelId>`. |
-| `404` with `port not bound` | The port is not configured on this tunnel. | Run `devbridge port list <tunnelId>`. |
+| Status code                                 | Meaning                                               | Action                                                                   |
+| ------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| `404` with `tunnel not found`               | The tunnel does not exist or has expired.             | Check the tunnel ID; confirm with `devbridge show <tunnelId>`.           |
+| `404` with `port not bound`                 | The port is not configured on this tunnel.            | Run `devbridge port list <tunnelId>`.                                    |
 | `503` with `Retry-After` and `host offline` | The tunnel exists but no Host is currently connected. | Wait for the `Retry-After` interval and retry; restart the Host process. |
 
 ::: warning Server-side boundary
@@ -131,6 +131,26 @@ Check, in order:
 2. `devbridge port list <tunnelId>` contains the port;
 3. the Host runs in dynamic port mode (`devbridge host <tunnelId>` without `-p`). A Host started with explicit ports forwards only that list, so restart it: `devbridge host <tunnelId> -p <ports>`;
 4. the local service behind the new port is listening on the Host machine.
+
+## Public URL returns 429
+
+A public URL returning `429` comes from the relay gateway's data-plane rate limiter. The plain-text response body tells which limit was hit:
+
+| Body                              | Meaning                                                                                                  | Action                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `rate limit exceeded`             | The `(tunnel, port)` request-rate token bucket (500 requests/minute) is exhausted.                       | Read `Retry-After` and retry after that interval with backoff and jitter; reduce the request rate. The bucket starts full at 500 and refills at 500/minute, so a steady first minute can reach about 1000 requests; the 501st rapid request is rejected before the next token arrives. |
+| `too many concurrent connections` | The tunnel-wide hard limit of 100 concurrent connections (shared by all ports of the tunnel) is reached. | Read `Retry-After`; wait for existing connections to close or close idle ones, then retry. Cap the connection pool across all ports of the tunnel at 100 or lower.                                                                                                                     |
+
+Both responses carry `Retry-After` and `RateLimit-Limit` / `RateLimit-Remaining` / `RateLimit-Reset` headers; see [Limit semantics](../guide/quota-and-debug.md#limit-semantics).
+
+Common causes:
+
+- a browser opens 6–10 connections per page over HTTP/1.1 keep-alive
+- multiple users or devices share the same tunnel
+- long-lived connections (SSE, WebSocket, streaming) occupy slots without finishing
+- a retry loop that ignores `Retry-After` keeps the bucket empty
+
+If a Host or Connect WebSocket is closed with application code `4001` and reason `retry after Ns`, the gateway is rejecting the connection for the same quota or concurrency limits. The Go SDK returns an error matching `ErrQuotaExceeded` with the suggested wait in the error message and in `*sdk.QuotaExceededError` (`RetryAfter`); its reconnect loop treats quota rejection as terminal, so retry from the application after that delay.
 
 ## Incorrect HTTP and HTTPS behavior
 

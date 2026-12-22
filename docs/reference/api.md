@@ -60,18 +60,22 @@ Failures use the corresponding HTTP 4xx or 5xx status code:
 Parameter-validation failures may include a `details` array, each item containing `code`, `target`, and `message`.
 Use the HTTP status and `error.code` to decide how to handle the error; `message` is for display only.
 
-| HTTP status | Common error codes        | Meaning                                                             |
-| ----------- | ------------------------- | ------------------------------------------------------------------- |
-| 400         | `40000`, `11001`          | Invalid parameter or port.                                          |
-| 401         | `40100`                   | Key missing, invalid, or the corresponding identity is unavailable. |
-| 403         | `40300`, `10005`, `12001` | Scope not allowed, no access to the tunnel, or account disabled.    |
-| 404         | `10001`, `10002`, `11003` | Cluster, tunnel, or port not found.                                 |
-| 409         | `10003`, `10007`, `11002` | Tunnel ID, name, or port conflict.                                  |
-| 410         | `10004`                   | Tunnel has expired.                                                 |
-| 429         | `10006`, `11005`, `12002` | Tunnel count, port count, or monthly traffic quota reached.         |
-| 429         | `42900`                   | Requests too frequent; slow down and retry with backoff.            |
-| 500         | `50000`, `30001`          | Internal processing or token generation failed.                     |
-| 503         | `50300`                   | Service temporarily unavailable; retry later.                       |
+Control-plane `429` responses, including `42900`, use the JSON error envelope above. Data-plane `429` responses are returned by the relay gateway when a tunnel public URL is accessed; their body is plain text (`rate limit exceeded` or `too many concurrent connections`) with no `error.code`, and they carry `Retry-After` plus `RateLimit-Limit` / `RateLimit-Remaining` / `RateLimit-Reset`. Do not apply control-plane error-code handling to them; see [Public URL returns 429](./troubleshooting.md).
+
+| HTTP status | Common error codes                                  | Meaning                                                                                                                                                                    |
+| ----------- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400         | `40000`, `11001`                                    | Invalid parameter or port.                                                                                                                                                 |
+| 401         | `40100`                                             | Key missing, invalid, or the corresponding identity is unavailable.                                                                                                        |
+| 403         | `40300`, `10005`, `12001`                           | Scope not allowed, no access to the tunnel, or account disabled.                                                                                                           |
+| 404         | `10001`, `10002`, `11003`                           | Cluster, tunnel, or port not found.                                                                                                                                        |
+| 409         | `10003`, `10007`, `11002`                           | Tunnel ID, name, or port conflict.                                                                                                                                         |
+| 410         | `10004`                                             | Tunnel has expired.                                                                                                                                                        |
+| 429         | `10006`, `11005`, `12002`                           | Tunnel count, port count, or monthly traffic quota reached.                                                                                                                |
+| 429         | `42900`                                             | Control plane: requests too frequent; slow down and retry with backoff.                                                                                                    |
+| 429         | _(no error code)_ `rate limit exceeded`             | Data plane: the `(tunnel, port)` request-rate token bucket (500 requests/minute) is exhausted. Carries `Retry-After` and `RateLimit-*` headers.                            |
+| 429         | _(no error code)_ `too many concurrent connections` | Data plane: the tunnel-wide concurrency limit (100 concurrent connections, shared by all ports of the tunnel) is reached. Carries `Retry-After` and `RateLimit-*` headers. |
+| 500         | `50000`, `30001`                                    | Internal processing or token generation failed.                                                                                                                            |
+| 503         | `50300`                                             | Service temporarily unavailable; retry later.                                                                                                                              |
 
 ## API overview
 
@@ -287,6 +291,8 @@ Example quotas are for illustration only; use the actual response. `activeTunnel
 `maxTunnels` is the limit shared by all users under the account.
 `quotaBytes` and `remainingBytes` are also account-shared monthly quota and balance, reset at 00:00 Beijing time on the 1st of each month;
 `resetAt` is the Unix time (in seconds) of the next reset.
+
+The response also includes `maxHttpRequestsPerMinutePerPort` (500: a token bucket keyed by `(tunnel, port)`) and `maxConnectionsPerPort` (100: a hard concurrency limit that is actually shared by all ports of one tunnel). See [Limit semantics](../guide/quota-and-debug.md) for details.
 
 ## Field conventions
 

@@ -286,6 +286,9 @@ func parseSSHCloseError(err error) error {
 	}
 	switch ce.Code {
 	case closeCodeQuotaExceeded:
+		if delay, ok := parseRetryAfter(ce.Reason); ok {
+			return &QuotaExceededError{RetryAfter: delay, Reason: ce.Reason}
+		}
 		return ErrQuotaExceeded
 	case closeCodeTunnelNotFound:
 		return ErrTunnelNotFound
@@ -315,6 +318,28 @@ func parsePolicyViolationReason(err error, reason string) error {
 	default: // unknown reason: keep the raw close error
 	}
 	return err
+}
+
+// parseRetryAfter extracts a Go duration from a close reason such as
+// "retry after 1s" (the gateway's 4001 reason text). It returns false when the
+// reason carries no positive duration, so callers fall back to the plain
+// sentinel error.
+func parseRetryAfter(reason string) (time.Duration, bool) {
+	lower := strings.ToLower(strings.TrimSpace(reason))
+	const prefix = "retry after"
+	idx := strings.Index(lower, prefix)
+	if idx < 0 {
+		return 0, false
+	}
+	rest := strings.TrimSpace(lower[idx+len(prefix):])
+	if end := strings.IndexAny(rest, " \t,;("); end >= 0 {
+		rest = rest[:end]
+	}
+	delay, err := time.ParseDuration(rest)
+	if err != nil || delay <= 0 {
+		return 0, false
+	}
+	return delay, true
 }
 
 // gatewayMessage extracts the human-readable message from a gateway rejection

@@ -198,7 +198,7 @@ func registerLimitsMessages() {
 		ZH: "单端口 HTTP 请求频率上限",
 		EN: "Max HTTP Requests Per Minute Per Port",
 	}
-	Msg.Limits.MaxConnectionsPerPort = Message{ZH: "单端口连接数上限", EN: "Max Connections Per Port"}
+	Msg.Limits.MaxConnectionsPerPort = Message{ZH: "单隧道并发连接上限", EN: "Concurrent Connections per Tunnel"}
 	Msg.Limits.QuotaResetAt = Message{ZH: "配额重置时间", EN: "Quota Reset At"}
 	Msg.Limits.QuotaBytes = Message{ZH: "流量配额", EN: "Quota Bytes"}
 	Msg.Limits.Current = Message{ZH: "当前用量", EN: "Current"}

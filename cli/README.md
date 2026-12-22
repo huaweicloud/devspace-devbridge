@@ -213,7 +213,7 @@ devbridge connect <tunnel-id> -t <jwt-token>
 devbridge limits
 ```
 
-Output includes: reset time, traffic quota/used, active tunnel count, tunnel/port/Host count limits, tunnel bandwidth limit, per-port HTTP request rate limit, and per-port connection count limit.
+Output includes: reset time, traffic quota/used, active tunnel count, tunnel/port/Host count limits, tunnel bandwidth limit, per-port HTTP request rate limit, and concurrent connection limit per tunnel.
 
 ### Debugging Tools
 
