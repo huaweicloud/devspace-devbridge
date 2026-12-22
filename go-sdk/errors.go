@@ -62,6 +62,9 @@ type QuotaExceededError struct {
 func (e *QuotaExceededError) Error() string {
 	if e.RetryAfter > 0 {
 		hint := fmt.Sprintf(i18n.T(i18n.MsgQuotaExceededRetryAfter), e.RetryAfter.String())
+		if reason := strings.TrimSpace(e.Reason); reason != "" {
+			return fmt.Sprintf("%s (%s: %s)", ErrQuotaExceeded.Error(), hint, reason)
+		}
 		return fmt.Sprintf("%s (%s)", ErrQuotaExceeded.Error(), hint)
 	}
 	if reason := strings.TrimSpace(e.Reason); reason != "" {

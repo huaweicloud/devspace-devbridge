@@ -305,15 +305,23 @@ func parseSSHCloseError(err error) error {
 // before the application close codes landed) to its typed business error.
 // An unmapped reason keeps the raw close error.
 func parsePolicyViolationReason(err error, reason string) error {
-	switch reason {
-	case "account quota exceeded":
+	normalized := strings.ToLower(strings.TrimSpace(reason))
+	switch {
+	case normalized == "account quota exceeded":
+		if delay, ok := parseRetryAfter(reason); ok {
+			return &QuotaExceededError{RetryAfter: delay, Reason: reason}
+		}
 		return ErrQuotaExceeded
-	case "tunnel not found":
+	case normalized == "tunnel not found":
 		return ErrTunnelNotFound
-	case "tunnel already registered":
+	case normalized == "tunnel already registered":
 		return ErrDuplicateHost
-	// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops.
-	case "too many concurrent connections":
+	// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops,
+	// and honor a trailing "retry after Ns" hint when present.
+	case strings.HasPrefix(normalized, "too many concurrent connections"):
+		if delay, ok := parseRetryAfter(reason); ok {
+			return &QuotaExceededError{RetryAfter: delay, Reason: reason}
+		}
 		return ErrQuotaExceeded
 	default: // unknown reason: keep the raw close error
 	}
@@ -335,6 +343,7 @@ func parseRetryAfter(reason string) (time.Duration, bool) {
 	if end := strings.IndexAny(rest, " \t,;("); end >= 0 {
 		rest = rest[:end]
 	}
+	rest = strings.TrimRight(rest, ".,;:!?)]}")
 	delay, err := time.ParseDuration(rest)
 	if err != nil || delay <= 0 {
 		return 0, false

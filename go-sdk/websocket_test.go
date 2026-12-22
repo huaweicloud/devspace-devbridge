@@ -107,6 +107,26 @@ func TestParseSSHCloseErrorRetryAfter(t *testing.T) {
 	}
 }
 
+func TestParseSSHCloseErrorPolicyViolationRetryAfter(t *testing.T) {
+	err := parseSSHCloseError(websocket.CloseError{
+		Code:   websocket.StatusPolicyViolation,
+		Reason: "Too many concurrent connections; retry after 2s",
+	})
+	if !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("errors.Is(err, ErrQuotaExceeded) = false, err = %v", err)
+	}
+	var quotaErr *QuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("errors.As(err, *QuotaExceededError) = false, err = %v", err)
+	}
+	if quotaErr.RetryAfter != 2*time.Second {
+		t.Fatalf("RetryAfter = %v, want 2s", quotaErr.RetryAfter)
+	}
+	if !strings.Contains(quotaErr.Error(), "Too many concurrent connections") {
+		t.Fatalf("error message %q does not preserve the close reason", quotaErr.Error())
+	}
+}
+
 func TestParseRetryAfter(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -116,6 +136,8 @@ func TestParseRetryAfter(t *testing.T) {
 	}{
 		{name: "plain duration", reason: "retry after 1s", want: time.Second, ok: true},
 		{name: "prefix text", reason: "too many concurrent connections; retry after 2s", want: 2 * time.Second, ok: true},
+		{name: "trailing period", reason: "retry after 1s.", want: time.Second, ok: true},
+		{name: "trailing parenthesis", reason: "too many concurrent connections; retry after 2s)", want: 2 * time.Second, ok: true},
 		{name: "missing hint", reason: "account quota exceeded", ok: false},
 		{name: "invalid duration", reason: "retry after soon", ok: false},
 		{name: "zero duration", reason: "retry after 0s", ok: false},

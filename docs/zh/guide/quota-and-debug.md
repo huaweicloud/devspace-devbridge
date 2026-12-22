@@ -32,7 +32,7 @@ devbridge limits
 - 创建隧道或端口失败时，确认是否达到数量上限；
 - Host 或 Connect 流量异常时，确认是否达到流量或带宽上限；
 - 请求被限流时，确认是否达到请求频率或并发连接上限；
-- 公网 URL 返回 `429` 时，读取 `Retry-After` 并参考[问题排查](../reference/troubleshooting.md)。
+- 公网 URL 返回 `429` 时，先按响应体（`rate limit exceeded` 或 `too many concurrent connections`）区分限制类型并参考[问题排查](../reference/troubleshooting.md)；待 infra PR #33 部署后再读取 `Retry-After`。
 
 :::
 
@@ -45,7 +45,7 @@ devbridge limits
 `maxHttpRequestsPerMinutePerPort`（500 次/分钟）是按 `(tunnel, port)` 维度建立的令牌桶：
 
 - **突发容量等于每分钟限额**：新桶初始为满桶（500 个令牌），并以每分钟 500 个的速率补充（约每 120 ms 补充 1 个）。
-- **首分钟最多约 2× 限额**：由于桶初始为满桶且持续补充，平滑发送时首分钟最多可通过约 1000 次请求。这解释了单连接 800 次/分钟为何不会触发 `429`。
+- **首分钟理论上限约 2× 限额**：由于桶初始为满桶且持续补充，按令牌桶模型外推，平滑发送时首分钟理论上限约 1000 次请求（并非实测保证）。这解释了单连接 800 次/分钟为何不会触发 `429`。
 - **突发时第 501 次请求在令牌补充前被拒**：初始突发耗尽后，在下一个令牌补充前到达的请求会收到 `429`，body 为 `rate limit exceeded`。
 - **统计维度**：每个 `(tunnel, port)` 独立建桶，不同端口或不同隧道之间不共享额度。
 
@@ -59,16 +59,20 @@ devbridge limits
 
 ### 限流响应头
 
-中继网关返回的数据面 `429` 响应携带：
+待 infra PR #33 部署后，中继网关返回的数据面 `429` 响应将携带：
 
 - `Retry-After`：建议客户端等待后重试的时长；
 - `RateLimit-Limit`、`RateLimit-Remaining`、`RateLimit-Reset`：当前限流窗口信息。
 
-优先按 `Retry-After` 等待重试，并通过 body 文本区分触发的是哪类限制。
+::: warning 当前网关行为
+infra PR #33 部署前，生产环境的中继网关尚未在数据面 `429` 响应中返回 `Retry-After` 与 `RateLimit-*` 响应头。在此之前仅能通过纯文本 body（`rate limit exceeded` 与 `too many concurrent connections`）区分两类限制，并由客户端自行退避与抖动重试。
+:::
+
+响应头存在时，优先按 `Retry-After` 等待重试；始终通过 body 文本区分触发的是哪类限制。
 
 ### 客户端处理建议
 
-- 读取 `Retry-After`，按该时长叠加退避与抖动后重试，避免紧密循环立即重试；
+- 响应头存在时读取 `Retry-After`，按该时长叠加退避与抖动后重试；该响应头缺失时（含 infra PR #33 部署前）自行退避与抖动重试，避免紧密循环立即重试；
 - 单隧道连接池上限设为 100 或更低，并让隧道内所有端口共享该预算，而不是每个端口各设 100；
 - 单个 `(tunnel, port)` 桶饱和时，把流量分摊到多条隧道或多个端口；
 - 复用 keep-alive 连接并及时关闭空闲连接；浏览器单页可能建立 6–10 个连接，SSE/WebSocket 等长连接也会占用名额。

@@ -32,7 +32,7 @@ The output includes:
 - When creating a tunnel or port fails, check whether you've hit the count limit.
 - When Host or Connect traffic looks abnormal, check whether you've hit the traffic or bandwidth limit.
 - When requests are rate-limited, check whether you've hit the request-rate or concurrent-connection limit.
-- When a public URL returns `429`, read `Retry-After` and see the [troubleshooting guide](../reference/troubleshooting.md).
+- When a public URL returns `429`, check the response body (`rate limit exceeded` vs. `too many concurrent connections`) and see the [troubleshooting guide](../reference/troubleshooting.md); once infra PR #33 is deployed, also read `Retry-After`.
 
 :::
 
@@ -45,7 +45,7 @@ The `devbridge limits` output shows the configured limit values; the relay gatew
 `maxHttpRequestsPerMinutePerPort` (500 requests/minute) is enforced as a token bucket keyed by `(tunnel, port)`:
 
 - **Burst capacity equals the per-minute limit**: a new bucket starts full with 500 tokens and refills at 500 tokens per minute (about 1 token every 120 ms).
-- **First-minute burst can reach about 2×**: because the bucket starts full and keeps refilling, a steady client can send roughly 1000 requests in the first minute. This is why a single connection sending 800 requests/minute can succeed without a `429`.
+- **First-minute burst can theoretically reach about 2×**: because the bucket starts full and keeps refilling, the token-bucket model puts the theoretical first-minute ceiling at roughly 1000 requests (a model extrapolation, not an empirical guarantee). This is why a single connection sending 800 requests/minute can succeed without a `429`.
 - **The 501st rapid request is rejected before tokens refill**: once the initial burst is consumed, a request that arrives before the next token is added receives `429` with body `rate limit exceeded`.
 - **Scope**: each `(tunnel, port)` pair has its own bucket; requests to different ports or tunnels do not share it.
 
@@ -59,16 +59,20 @@ The `devbridge limits` output shows the configured limit values; the relay gatew
 
 ### Rate-limit response headers
 
-Data-plane `429` responses from the relay gateway carry:
+Once infra PR #33 is deployed, data-plane `429` responses from the relay gateway will carry:
 
 - `Retry-After`: how long the client should wait before retrying.
 - `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`: current allowance information.
 
-Use `Retry-After` as the primary wait signal, and the body text to tell which limit was hit.
+::: warning Current gateway behavior
+Until infra PR #33 is deployed, the production relay gateway does **not** return `Retry-After` or `RateLimit-*` headers on data-plane `429` responses. Before then, distinguish the two limits only by the plain-text body (`rate limit exceeded` vs. `too many concurrent connections`) and retry with your own backoff and jitter.
+:::
+
+When the headers are present, use `Retry-After` as the primary wait signal; always use the body text to tell which limit was hit.
 
 ### Client recommendations
 
-- Read `Retry-After` and retry after that interval with backoff and jitter; do not retry immediately in a tight loop.
+- Read `Retry-After` when present and retry after that interval with backoff and jitter; when the header is absent (including before infra PR #33 lands), apply your own backoff and jitter; do not retry immediately in a tight loop.
 - Cap the connection pool per tunnel at 100 or lower, and share that budget across all ports of the tunnel instead of setting 100 per port.
 - Spread traffic across multiple tunnels or ports when a single `(tunnel, port)` bucket is saturated.
 - Reuse keep-alive connections and close idle ones; a browser may open 6–10 connections per page, and long-lived connections (SSE/WebSocket) also occupy slots.
