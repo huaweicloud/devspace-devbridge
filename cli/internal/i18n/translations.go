@@ -261,6 +261,34 @@ func registerConfigMessages() {
 // registerConnectMessages loads its message group into Msg.
 func registerConnectMessages() {
 	Msg.Connect.HostShort = Message{ZH: "通过 DevBridge 隧道托管本地服务", EN: "Host local service through DevBridge tunnel"}
+	Msg.Connect.HostLong = Message{
+		ZH: `通过出站连接把本地端口注册到 DevBridge，并在隧道上转发公网访问请求。
+
+转发到本地服务时，网关按反向代理惯例处理请求头：
+  Host               原样透传访客的隧道域名，不改写为回环地址
+  X-Forwarded-For    保留访客已有链，并在其后追加直连客户端地址
+  X-Real-IP          始终为直连网关的对端地址
+  X-Forwarded-Proto  访客使用的协议（https）
+  X-Forwarded-Host   访客原始 Host
+  X-Forwarded-Port   访客连接端口；Host 未带端口时为 443
+
+X-Forwarded-Proto、X-Forwarded-Host、X-Forwarded-Port 由网关覆盖写入，访客无法伪造；
+X-Forwarded-For 左侧元素来自访客，不可信，仅最右侧（X-Real-IP）经过校验。
+详见 Host 指南中的「转发到本地服务的请求头」。`,
+		EN: `Register local ports with DevBridge over an outbound connection and forward public requests through the tunnel.
+
+When forwarding to the local service, the gateway handles request headers as a reverse proxy does:
+  Host               forwarded unchanged (the visitor's tunnel host), never rewritten to a loopback address
+  X-Forwarded-For    keeps the visitor's chain and appends the direct client address
+  X-Real-IP          always the peer address that reached the gateway
+  X-Forwarded-Proto  the scheme the visitor used (https)
+  X-Forwarded-Host   the visitor's original Host
+  X-Forwarded-Port   the port the visitor connected to, defaulting to 443 when Host carries none
+
+X-Forwarded-Proto, X-Forwarded-Host and X-Forwarded-Port are set by the gateway and cannot be forged.
+X-Forwarded-For keeps visitor-supplied entries on the left, which are unauthenticated; only the rightmost
+entry (X-Real-IP) is verified. See "Request headers forwarded to the local service" in the Host guide.`,
+	}
 	Msg.Connect.ConnectShort = Message{
 		ZH: "启动发送端，连接网关并等待端口转发请求",
 		EN: "Start sender, connect to gateway and wait for port forwarding requests",

@@ -173,6 +173,7 @@ func resolveHostTunnelPorts(cmd *cobra.Command, args []string) (string, []int, e
 var hostCmd = &cobra.Command{
 	Use:   "host [tunnel-id]",
 	Short: i18n.T(i18n.Msg.Connect.HostShort),
+	Long:  i18n.T(i18n.Msg.Connect.HostLong),
 	Args:  cobra.MaximumNArgs(1),
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 		config, err := resolveHostConfig(cmd, args)

@@ -96,6 +96,45 @@ The two ways are equivalent and both reach the service on the Host device. See [
 
 A port's anonymous-access policy is set at creation time with `-a` or `--deny-anonymous`. See [Manage ports](./ports.md).
 
+## Request headers forwarded to the local service
+
+The relay gateway hands the visitor's request to the local service the way a reverse proxy does, so the service can tell where the request really came from.
+
+`Host` is forwarded **unchanged**: the local service sees the public tunnel host (`<tunnelId>-<port>.<cluster-domain>`), not a loopback address. Applications that build absolute URLs from the host, and host-based routing such as `ALLOWED_HOSTS`, Spring virtual hosts, or per-tenant subdomains, therefore behave as they do behind a normal reverse proxy.
+
+The gateway sets the following headers on every forwarded request:
+
+| Header              | Value                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `X-Forwarded-For`   | The visitor's address, appended to any chain the visitor already sent: `<existing>, <client>`.                 |
+| `X-Real-IP`         | Always the address of the peer that reached the gateway, i.e. the direct hop — never a visitor-supplied value. |
+| `X-Forwarded-Proto` | Scheme the visitor used: `https`.                                                                              |
+| `X-Forwarded-Host`  | The visitor's original `Host`, including a non-default port when the visitor used one.                         |
+| `X-Forwarded-Port`  | Port the visitor connected to: taken from `Host` when it carries one, otherwise the scheme default (`443`).    |
+
+`X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port` describe the visitor-to-gateway hop, so the gateway always overwrites them and a visitor cannot forge them.
+
+`X-Forwarded-For` instead keeps the visitor-supplied chain for auditability. Only its rightmost entry (`X-Real-IP`) is verified; treat everything to the left of it as unauthenticated input. If the gateway cannot determine the peer address, it drops `X-Forwarded-For` and `X-Real-IP` rather than forwarding an unverified value.
+
+A local echo service sees, for a request arriving over `https`:
+
+```json
+{
+  "Host": "my-tunnel-8080.example.com",
+  "X-Forwarded-For": "203.0.113.9, 198.51.100.7",
+  "X-Real-IP": "198.51.100.7",
+  "X-Forwarded-Proto": "https",
+  "X-Forwarded-Host": "my-tunnel-8080.example.com",
+  "X-Forwarded-Port": "443"
+}
+```
+
+Here `203.0.113.9` is an upstream proxy the visitor came through (unverified) and `198.51.100.7` is the address the gateway actually observed.
+
+::: warning A client cannot pick the upstream `Host`
+The gateway routes each request by the tunnel host name in `Host`, so a request that carries a different `Host` is not forwarded to your service — the gateway answers it instead. Read `X-Forwarded-Host` on the service side when you need the original authority; sending your own `Host` header will not pass it through.
+:::
+
 ## Automatic reconnection
 
 Host automatically tries to reconnect after brief network interruptions. The following states require manual handling:
