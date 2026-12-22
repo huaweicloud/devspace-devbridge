@@ -16,6 +16,7 @@ import (
 // ──────────────────────────────────────────────────────────────
 // Example 1: full workflow - create tunnel, add port, host, then connect
 // ──────────────────────────────────────────────────────────────
+const pauseBetweenExamples = 5 * time.Second // pause so output is readable in godoc
 
 func ExampleDevbridge_fullWorkflow() {
 	ctx := context.Background()
@@ -24,7 +25,7 @@ func ExampleDevbridge_fullWorkflow() {
 	client := sdk.New(sdk.Config{APIKey: "your-api-key"})
 
 	// 1. Create a tunnel
-	tunnel, err := client.CreateTunnel(ctx, "my-dev-tunnel", "dev/test environment", nil)
+	tunnel, err := client.CreateTunnel(ctx, "my-dev-tunnel", "devtest", nil)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -64,7 +65,7 @@ func ExampleDevbridge_fullWorkflow() {
 		}
 	}()
 
-	time.Sleep(5 * time.Second)
+	time.Sleep(pauseBetweenExamples)
 
 	// 5. Cleanup
 	connectCancel()
@@ -75,7 +76,6 @@ func ExampleDevbridge_fullWorkflow() {
 // ──────────────────────────────────────────────────────────────
 // Example 2: host an existing tunnel
 // ──────────────────────────────────────────────────────────────
-
 func ExampleDevbridge_host() {
 	client := sdk.New(sdk.Config{APIKey: "your-api-key"})
 
@@ -103,7 +103,6 @@ func ExampleDevbridge_host() {
 // ──────────────────────────────────────────────────────────────
 // Example 3: use a JWT token (skip API calls)
 // ──────────────────────────────────────────────────────────────
-
 func ExampleDevbridge_hostWithToken() {
 	client := sdk.New(sdk.Config{})
 
@@ -126,7 +125,6 @@ func ExampleDevbridge_hostWithToken() {
 // ──────────────────────────────────────────────────────────────
 // Example 4: connect and reach a remote service
 // ──────────────────────────────────────────────────────────────
-
 func ExampleDevbridge_connect() {
 	client := sdk.New(sdk.Config{APIKey: "your-api-key"})
 
@@ -144,7 +142,6 @@ func ExampleDevbridge_connect() {
 // ──────────────────────────────────────────────────────────────
 // Example 5: tunnel management
 // ──────────────────────────────────────────────────────────────
-
 func ExampleDevbridge_tunnelManagement() {
 	ctx := context.Background()
 	client := sdk.New(sdk.Config{APIKey: "your-api-key"})

@@ -28,6 +28,9 @@ import (
 // package-level constants so Host and Connect cannot drift apart.
 const (
 	keepAliveIntervalSeconds = 10              // SSH keepalive interval (seconds)
+	wsMaxHandshakeRetries    = 5               // WebSocket handshake retry attempts per session
+	hostForwardingTimeout    = 3 * time.Second // wait for host-side forwardings
+	connectForwardingTimeout = 2 * time.Second // wait for connect-side forwardings
 	keyRotationThreshold     = 0               // disable key rotation (host key is process-wide)
 	keepAliveFailThreshold   = 5               // consecutive keepalive failures before forcing reconnect
 	gatewayPortTimeout       = 5 * time.Second // wait for the gateway port notification
@@ -127,19 +130,8 @@ func (d *Devbridge) Host(ctx context.Context, cfg HostConfig) error {
 	return d.reconnectLoop(ctx, func() (bool, error) {
 		return d.runHostSession(ctx, params, cfg.OnReady, cfg.OnPortsChanged)
 	}, reconnectDecision{
-		// Abort on gateway rejection (quota/tunnel) or a duplicate host before the first
-		// connection. onConnected runs after shouldStop, so everConnected is the prior value.
-		shouldStop: func(err error) bool {
-			if errors.Is(err, ErrDuplicateHost) && !everConnected {
-				d.logger.Debug("duplicate host, tunnel already has a listener", "tunnelID", cfg.TunnelID)
-				return true
-			}
-			if gatewayRejectedError(err) {
-				d.logger.Debug("connection rejected by gateway", "tunnelID", cfg.TunnelID, "err", err)
-				return true
-			}
-			return false
-		},
+		// onConnected runs after shouldStop, so everConnected is the prior value.
+		shouldStop: d.hostAbortDecision(cfg.TunnelID, everConnected),
 		onReconnect: func(err error) {
 			d.statusln(i18n.T(i18n.MsgReconnecting))
 		},
@@ -147,6 +139,29 @@ func (d *Devbridge) Host(ctx context.Context, cfg HostConfig) error {
 			everConnected = true
 		},
 	})
+}
+
+// hostAbortDecision returns true when the reconnect loop must stop instead of
+// retrying: duplicate host before the first connection, gateway rejection
+// (quota/tunnel), or failed authentication (retrying cannot fix those).
+// everConnected reports whether the session was connected at least once.
+func (d *Devbridge) hostAbortDecision(tunnelID string, everConnected bool) func(error) bool {
+	return func(err error) bool {
+		if errors.Is(err, ErrDuplicateHost) && !everConnected {
+			d.logger.Debug("duplicate host, tunnel already has a listener", "tunnelID", tunnelID)
+			return true
+		}
+		if gatewayRejectedError(err) {
+			d.logger.Debug("connection rejected by gateway", "tunnelID", tunnelID, "err", err)
+			return true
+		}
+		// Expired/invalid credentials cannot be fixed by retrying: abort immediately.
+		if errors.Is(err, ErrAuthFailed) {
+			d.logger.Debug("authentication failed, not retrying", "tunnelID", tunnelID, "err", err)
+			return true
+		}
+		return false
+	}
 }
 
 // hostSessionDiagnostics holds a host session's shutdown state: a one-shot
@@ -167,8 +182,12 @@ func (d *Devbridge) runHostSession(ctx context.Context, params sessionParams, on
 		return false, err
 	}
 	defer func() {
-		_ = outerSession.Close()
-		_ = netConn.Close()
+		if err := outerSession.Close(); err != nil {
+			d.logger.Debug("outer session close failed", "err", err)
+		}
+		if err := netConn.Close(); err != nil {
+			d.logger.Debug("conn close failed", "err", err)
+		}
 	}()
 
 	d.logger.Debug("host: outer SSH session established", "tunnelID", params.tunnelID)
@@ -203,8 +222,10 @@ func (d *Devbridge) runHostSession(ctx context.Context, params sessionParams, on
 	return d.waitSessionEnd(ctx, outerSession, params.tunnelID, diag)
 }
 
-func (d *Devbridge) connectOuterSession(ctx context.Context, params sessionParams) (*ssh.ClientSession, net.Conn, error) {
-	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost, params.header, params.subprotocols, 5)
+func (d *Devbridge) connectOuterSession(
+	ctx context.Context, params sessionParams,
+) (*ssh.ClientSession, net.Conn, error) {
+	netConn, err := d.dialWebSocket(ctx, params, wsMaxHandshakeRetries)
 	if err != nil {
 		if errors.Is(err, ErrDuplicateHost) {
 			return nil, nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgOuterSSHFailed), err)
@@ -220,14 +241,20 @@ func (d *Devbridge) connectOuterSession(ctx context.Context, params sessionParam
 	outerSession.Trace = sshTraceFunc(d.logger)
 
 	if err := outerSession.Connect(ctx, netConn); err != nil {
-		_ = outerSession.Close()
-		_ = netConn.Close()
+		if cerr := outerSession.Close(); cerr != nil {
+			d.logger.Debug("outer session close failed", "err", cerr)
+		}
+		if cerr := netConn.Close(); cerr != nil {
+			d.logger.Debug("conn close failed", "err", cerr)
+		}
 		return nil, nil, fmt.Errorf("%s: %w", i18n.T(i18n.MsgOuterSSHFailed), parseSSHCloseError(err))
 	}
 	return outerSession, netConn, nil
 }
 
-func (d *Devbridge) installSessionCallbacks(outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics) {
+func (d *Devbridge) installSessionCallbacks(
+	outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics,
+) {
 	outerSession.OnDisconnected = func() {
 		select {
 		case diag.disconnected <- struct{}{}:
@@ -246,13 +273,20 @@ func (d *Devbridge) installSessionCallbacks(outerSession *ssh.ClientSession, tun
 	}
 	outerSession.OnKeepAliveFailed = func(count int) {
 		if count >= keepAliveFailThreshold {
-			d.logger.Error(fmt.Sprintf("keepalive failed %d times, forcing reconnect", keepAliveFailThreshold), "tunnelID", tunnelID)
-			_ = outerSession.Close()
+			d.logger.Error(
+				fmt.Sprintf("keepalive failed %d times, forcing reconnect", keepAliveFailThreshold),
+				"tunnelID", tunnelID)
+			if err := outerSession.Close(); err != nil {
+				d.logger.Debug("outer session close failed", "err", err)
+			}
 		}
 	}
 }
 
-func (d *Devbridge) waitForGatewayPorts(ctx context.Context, outerSession *ssh.ClientSession, tunnelID string, pn *portNotifier, diag *hostSessionDiagnostics) error {
+func (d *Devbridge) waitForGatewayPorts(
+	ctx context.Context, outerSession *ssh.ClientSession, tunnelID string,
+	pn *portNotifier, diag *hostSessionDiagnostics,
+) error {
 	select {
 	case <-pn.ready:
 	case <-ctx.Done():
@@ -288,7 +322,9 @@ func (d *Devbridge) reportReady(tunnelID string, ports []int, onReady func([]int
 	}
 }
 
-func (d *Devbridge) waitSessionEnd(ctx context.Context, outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics) (bool, error) {
+func (d *Devbridge) waitSessionEnd(
+	ctx context.Context, outerSession *ssh.ClientSession, tunnelID string, diag *hostSessionDiagnostics,
+) (bool, error) {
 	for {
 		select {
 		case <-diag.disconnected:
@@ -457,51 +493,81 @@ func portNumbers(ports []Port) []int {
 	return out
 }
 
+// maybeConsumePortNotification treats the first relay channel as the gateway's
+// port notification when it parses as a RelayRequest. On a match it consumes
+// the channel (the stream is closed inside readPortNotification), wakes
+// waiters, and returns consumed=true. Otherwise it returns the stream wrapping
+// the channel with its buffered bytes preserved, so the caller can forward it
+// as normal data without losing anything.
+func (d *Devbridge) maybeConsumePortNotification(
+	channel *ssh.Channel, ports []int, pn *portNotifier,
+) (*ssh.Stream, bool) {
+	if pn.received.Load() {
+		return nil, false
+	}
+	// Only the first relay channel can be the notification; any later one is
+	// normal data.
+	stream, notifPorts, consumed := readPortNotification(channel)
+	if !consumed {
+		return stream, false
+	}
+	if len(ports) == 0 {
+		// Dynamic ports: apply the gateway-delivered set through update so the
+		// ready channel is closed exactly once (update guards with received)
+		// and the port set stays consistent with concurrent refresher refreshes.
+		pn.update(notifPorts)
+	} else if !pn.received.Swap(true) {
+		// Static ports: signal ready without changing the pinned port set.
+		close(pn.ready)
+	}
+	return nil, true
+}
+
+// dispatchAcceptedChannel routes one accepted channel: a relay channel whose
+// first bytes are the port notification is consumed; other relay channels are
+// handed to handleRelayChannel with the effective port list (refreshed via the
+// REST API in dynamic mode); non-relay channels are drained with a debug log.
+func (d *Devbridge) dispatchAcceptedChannel(
+	ctx context.Context, channel *ssh.Channel, ports []int, pn *portNotifier, refresher *portSetRefresher,
+) {
+	if channel.ChannelType != relayChannelType {
+		d.logger.Debug("host: draining non-relay channel",
+			"channelType", channel.ChannelType, "channelID", channel.ChannelID)
+		return
+	}
+	stream, consumed := d.maybeConsumePortNotification(channel, ports, pn)
+	if consumed {
+		return
+	}
+	effectivePorts := ports
+	if len(effectivePorts) == 0 {
+		// Dynamic port mode: refresh via REST API so runtime port changes
+		// reach the running Host without a restart (Issue #50).
+		if refresher != nil {
+			go func(ch *ssh.Channel, st *ssh.Stream) {
+				refreshedPorts, _ := refresher.Refresh(ctx, false)
+				d.handleRelayChannel(ctx, ch, st, refreshedPorts)
+			}(channel, stream)
+			return
+		}
+		effectivePorts = pn.currentPorts()
+	}
+	go d.handleRelayChannel(ctx, channel, stream, effectivePorts)
+}
+
 // startHostAcceptLoop accepts relay channels and forwards each of them with
 // the latest known port set. In dynamic ports mode the first relay channel is
-// probed for the gateway's startup port notification (existing handshake,
-// also the only port source in --token mode); every later channel refreshes
-// the port set through the REST API instead of assuming push notifications.
-func (d *Devbridge) startHostAcceptLoop(ctx context.Context, outerSession *ssh.ClientSession, params sessionParams, pn *portNotifier, refresher *portSetRefresher) {
-	probedFirst := false
+// probed for the gateway's startup port notification; every later channel
+// refreshes the port set through the REST API (portSetRefresher).
+func (d *Devbridge) startHostAcceptLoop(
+	ctx context.Context, outerSession *ssh.ClientSession, params sessionParams, pn *portNotifier, refresher *portSetRefresher,
+) {
 	for {
 		channel, err := outerSession.AcceptChannel(ctx)
 		if err != nil {
 			return
 		}
-
-		switch channel.ChannelType {
-		case relayChannelType:
-			var stream *ssh.Stream
-			if len(params.ports) == 0 && !probedFirst {
-				probedFirst = true
-				// The gateway may deliver the tunnel's port list over the first
-				// relay channel. Runtime port changes are NOT assumed to be
-				// pushed: they are picked up by the REST API refresh below.
-				var notifPorts []int
-				var isNotif bool
-				stream, notifPorts, isNotif = readPortNotification(channel)
-				if isNotif {
-					pn.update(notifPorts)
-					continue
-				}
-			}
-
-			effectivePorts := params.ports
-			if len(effectivePorts) == 0 {
-				// Refresh in the channel goroutine so a slow API call never
-				// blocks acceptance of subsequent relay channels.
-				go func(ch *ssh.Channel, st *ssh.Stream) {
-					ports, _ := refresher.Refresh(ctx, false)
-					d.handleRelayChannel(ctx, ch, st, ports)
-				}(channel, stream)
-				continue
-			}
-			go d.handleRelayChannel(ctx, channel, stream, effectivePorts)
-		default:
-			d.logger.Debug("host: draining non-relay channel",
-				"channelType", channel.ChannelType, "channelID", channel.ChannelID)
-		}
+		d.dispatchAcceptedChannel(ctx, channel, params.ports, pn, refresher)
 	}
 }
 
@@ -542,20 +608,26 @@ func diffPorts(old, newPorts []int) (added, removed []int) {
 // notification. When isNotif is false it returns the stream already wrapping the
 // channel so the caller can forward any buffered bytes as data without losing them.
 // When isNotif is true the notification has been consumed and the stream closed.
-func readPortNotification(channel *ssh.Channel) (stream *ssh.Stream, ports []int, isNotif bool) {
-	stream = ssh.NewStream(channel)
+func readPortNotification(channel *ssh.Channel) (*ssh.Stream, []int, bool) {
+	stream := ssh.NewStream(channel)
 	buf := make([]byte, 4096)
 	n, err := readWithTimeout(stream, buf, portNotificationReadTimeout)
 	if err != nil {
 		// Timeout or read failure means this is not a notification channel (the
 		// gateway sends it right after opening). Close it to unblock the pending
 		// read goroutine (Stream has no cancel-read API); the caller reconnects.
-		_ = stream.Close()
+		// The close error is intentionally not surfaced: the stream is already
+		// in a failed state, so a close failure carries no extra information.
+		if cerr := stream.Close(); cerr != nil {
+			_ = cerr // best-effort unblock; see comment above
+		}
 		return nil, nil, false
 	}
-	ports, isNotif = parsePortNotification(buf[:n])
+	ports, isNotif := parsePortNotification(buf[:n])
 	if isNotif {
-		_ = stream.Close()
+		if cerr := stream.Close(); cerr != nil {
+			_ = cerr // notification already parsed; close only releases the channel
+		}
 		return nil, ports, true
 	}
 	return stream, nil, false
@@ -573,7 +645,7 @@ func readWithTimeout(r io.Reader, buf []byte, timeout time.Duration) (int, error
 	ch := make(chan result, 1)
 	go func() {
 		n, err := r.Read(buf)
-		ch <- result{n, err}
+		ch <- result{n: n, err: err}
 	}()
 	select {
 	case res := <-ch:
@@ -612,7 +684,9 @@ func (d *Devbridge) handleRelayChannel(ctx context.Context, channel *ssh.Channel
 	}
 	if err := innerSession.Connect(ctx, stream); err != nil {
 		d.logger.Error("inner SSH session failed", "channelID", channel.ChannelID, "err", err)
-		_ = innerSession.Close()
+		if cerr := innerSession.Close(); cerr != nil {
+			d.logger.Debug("inner session close failed", "err", cerr)
+		}
 		return
 	}
 	d.logger.Debug("host: inner SSH server session established", "channelID", channel.ChannelID)
@@ -628,7 +702,11 @@ func (d *Devbridge) handleRelayChannel(ctx context.Context, channel *ssh.Channel
 	}
 
 	go func() {
-		defer func() { _ = innerSession.Close() }()
+		defer func() {
+			if err := innerSession.Close(); err != nil {
+				d.logger.Debug("inner session close failed", "err", err)
+			}
+		}()
 		for {
 			if _, err := innerSession.AcceptChannel(ctx); err != nil {
 				return

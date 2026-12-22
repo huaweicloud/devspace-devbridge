@@ -2,6 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
+// Package updater renders upgrade prompts and install commands for new CLI releases.
 package updater
 
 import (
@@ -10,6 +11,7 @@ import (
 	"runtime"
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
+
 	"huawei.com/devbridge/internal/i18n"
 )
 
@@ -28,7 +30,8 @@ func installCommand() string {
 		return fmt.Sprintf("  # OBS\n  irm %s | iex\n\n  # GitCode\n  irm %s | iex\n\n  # GitHub\n  irm %s | iex",
 			obsInstallPs, gitCodeInstallPs, githubInstallPs)
 	}
-	return fmt.Sprintf("  # OBS\n  curl -fsSL %s | bash\n\n  # GitCode\n  curl -fsSL %s | bash\n\n  # GitHub\n  curl -fsSL %s | bash",
+	return fmt.Sprintf(
+		"  # OBS\n  curl -fsSL %s | bash\n\n  # GitCode\n  curl -fsSL %s | bash\n\n  # GitHub\n  curl -fsSL %s | bash",
 		obsInstallSh, gitCodeInstallSh, githubInstallSh)
 }
 

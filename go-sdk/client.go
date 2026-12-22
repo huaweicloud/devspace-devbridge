@@ -19,6 +19,7 @@ import (
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/httpclient"
 )
 
+// Default API and WebSocket gateway endpoints used when none are configured.
 const (
 	DefaultAPIBaseURL  = "https://bridge.developer.myhuaweicloud.com"
 	DefaultGatewayAddr = "gateway.devbridge-s2.hwtunnel.com:443"
@@ -28,6 +29,11 @@ const (
 	// request path so the server can route by version without relying on the
 	// caller to prepend it to the base URL.
 	apiVersionPrefix = "/v1"
+
+	// minPort/maxPort bound valid tunnel port numbers; the "all ports"
+	// sentinel value -1 is handled separately.
+	minPort = 1
+	maxPort = 65535
 )
 
 // DefaultClusterID is the cluster used when creating new tunnels.
@@ -37,7 +43,8 @@ var DefaultClusterID = "devbridge-s2"
 
 var (
 	tunnelIDRegexp   = regexp.MustCompile(`^[a-z2-7]{8}$`)
-	tunnelNameRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]([\x{4e00}-\x{9fa5}A-Za-z0-9-]{0,62}[\x{4e00}-\x{9fa5}A-Za-z0-9])?$`)
+	tunnelNameRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]` +
+		`([\x{4e00}-\x{9fa5}A-Za-z0-9-]{0,62}[\x{4e00}-\x{9fa5}A-Za-z0-9])?$`)
 	tunnelDescRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]{0,64}$`)
 )
 
@@ -150,7 +157,11 @@ func warmDNS(gatewayAddr string) {
 	if net.ParseIP(host) != nil {
 		return
 	}
-	_, _ = net.LookupHost(host)
+	if _, err := net.LookupHost(host); err != nil {
+		// DNS pre-warm is best-effort: failures surface later in the actual
+		// request path, so they are only noted here, not propagated.
+		slog.Default().Debug("dns pre-warm failed", "host", host, "err", err)
+	}
 }
 
 func (d *Devbridge) statusf(format string, args ...any) {
@@ -186,7 +197,7 @@ func validatePortNumber(port int) error {
 	if port == AllPortsSentinel {
 		return nil
 	}
-	if port < 1 || port > 65535 {
+	if port < minPort || port > maxPort {
 		return fmt.Errorf("%w: got %d", ErrInvalidPort, port)
 	}
 	return nil

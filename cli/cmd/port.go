@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -6,9 +10,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/spf13/cobra"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
 var (
@@ -139,7 +143,7 @@ var portShowCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.TunnelID},
 			{i18n.T(i18n.Msg.Port.Port), strconv.Itoa(result.Port)},
 			{i18n.T(i18n.Msg.Port.Protocol), result.Protocol},
@@ -181,6 +185,9 @@ var portDeleteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if err := confirmOrAbort(cmd, "yes", fmt.Sprintf(i18n.T(i18n.Msg.Port.ConfirmDeletePort), portNumber, tunnelID)); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeletePort(context.Background(), tunnelID, portNumber); err != nil {
 			return fmt.Errorf(i18n.T(i18n.Msg.Port.DeleteFailed), portNumber, err)
@@ -216,6 +223,7 @@ func init() {
 	_ = portUpdateCmd.MarkFlagRequired("port-number")
 
 	portDeleteCmd.Flags().IntVarP(&portNumber, "port-number", "p", 0, i18n.T(i18n.Msg.Port.FlagPortNumber))
+	portDeleteCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Common.FlagYes))
 	_ = portDeleteCmd.MarkFlagRequired("port-number")
 
 	portCmd.AddCommand(portCreateCmd, portListCmd, portShowCmd, portUpdateCmd, portDeleteCmd)
