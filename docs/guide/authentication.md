@@ -42,6 +42,27 @@ You can create and manage API keys on the DevBridge management page:
 
 After creating a new API key on that page, copy it and inject it through the `HW_API_KEY` environment variable.
 
+## Headless and container environments
+
+In environments without a desktop or browser, such as containers, SSH sessions, and CI runners, use an API key instead of interactive login.
+
+On Linux, when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, `devbridge auth login` detects the missing graphical session, skips opening a browser, and immediately exits with a hint that includes the API key management page and an `--api-key` example. When a graphical session exists but no browser can be opened, or the login callback times out, the CLI also prints the API key guidance.
+
+For automated or sandboxed environments:
+
+```bash
+export HW_API_KEY="your-api-key"
+devbridge auth login
+```
+
+or pass the key directly:
+
+```bash
+devbridge auth login --api-key "$HW_API_KEY"
+```
+
+You can create an API key in advance on the [API key management page](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey), inject it as a protected environment variable in CI, and avoid interactive login entirely.
+
 ## Check login status
 
 ```bash

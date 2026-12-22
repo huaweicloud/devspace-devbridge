@@ -43,6 +43,27 @@ devbridge auth login
 
 在该页面创建新的 API Key 后，将其复制并通过环境变量 `HW_API_KEY` 注入 CLI 即可使用。
 
+## 无浏览器与容器环境
+
+容器、SSH 会话、CI Runner 等没有桌面或浏览器的环境，请使用 API Key 而非交互登录。
+
+在 Linux 上，若 `DISPLAY` 与 `WAYLAND_DISPLAY` 均未设置，`devbridge auth login` 会检测到没有图形会话，跳过打开浏览器并立即退出，同时输出包含 API Key 管理页面链接与 `--api-key` 示例的提示。若存在图形会话但无法打开浏览器，或登录回调超时，CLI 同样会输出 API Key 引导信息。
+
+自动化或沙箱环境中建议这样使用：
+
+```bash
+export HW_API_KEY="your-api-key"
+devbridge auth login
+```
+
+或直接通过参数传入：
+
+```bash
+devbridge auth login --api-key "$HW_API_KEY"
+```
+
+可以提前在 [API Key 管理页面](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey) 创建 API Key，在 CI 中通过受保护的环境变量注入，从而无需交互登录。
+
 ## 查看登录状态
 
 ```bash
