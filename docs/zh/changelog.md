@@ -5,29 +5,29 @@ description: DevBridge 命令行工具与服务的变更日志。
 
 # 更新日志
 
-## 2026-12-23（1.0.0-release）
+## 2026-12-23
 
 ### 新增
 
-- `delete`、`delete-all` 与 `port delete` 增加删除前确认：交互式终端默认拒绝即中止，仅输入 `y`/`yes` 放行；`--yes` / `-y` 跳过确认；非交互环境（脚本/CI）未提供 `--yes` 时安全失败，不执行删除（issue #45、#80、#84）。
-- `devbridge show` 新增 **Host 在线状态** 字段，用于判断隧道当前是否有 Host 连接（issue #50）。
+- `delete`、`delete-all` 与 `port delete` 增加删除前确认：交互式终端默认拒绝即中止，仅输入 `y`/`yes` 放行；可用 `--yes` / `-y` 跳过确认；非交互环境中未提供 `--yes` 时直接失败，不执行删除（issue #45、#80、#84）。
+- `devbridge show` 新增 **Host 在线状态** 字段，可判断隧道当前是否有 Host 连接（issue #50）。
 
 ### 变更
 
-- `ping` 单次探测失败后不再退出，按 `--interval` 持续探测直到 SIGINT/SIGTERM（对齐 `devtunnel ping` 语义）；退出码对齐 ICMP ping：全部探测成功退出码 0，存在失败探测（隧道断开/网关错误/请求未到达隧道服务）退出码 1。不再提供一次性探测模式，脚本与 CI 应依据持续命令的退出码判定（可配合 `timeout` 限时）（issue #86）。
-- 技能脚本 `db_ping` 用 `timeout ${DB_PING_SECONDS:-3}` 包裹持续探测并按退出码判定连通性；`DB_PING_SECONDS=0` 时直通持续观测。
+- `ping` 行为对齐 `devtunnel ping`：默认持续探测直到 `Ctrl+C` 中断，全部成功时退出码为 0；业务服务返回的 4xx/5xx 不视为连接失败，继续探测；出现网络层错误时立即退出并返回退出码 1。不再提供一次性探测模式，脚本与 CI 可依据退出码判定连通性（issue #86）。
+- 技能脚本 `db_ping` 适配新的 `ping` 行为，按退出码判断连通性；设置 `DB_PING_SECONDS=0` 可保持持续观测。
 
 ### 改进
 
-- Host 端口热加载：运行中的 Host 按需刷新端口集合（约 1s 生效），`port create` / `port update` / `port delete` 后无需重启 Host；静态端口模式（`host -p` 指定端口）仍需重启，CLI 会输出明确提示与可复制的重启命令（issue #50）。
-- 登录环节识别无浏览器环境（headless/容器），引导改用 `--api-key` 登录；登录超时改用专用引导文案，不再误称「无可用浏览器」（issue #83）。
-- 收口限流语义：统一文档中 429/限流描述，优化 CLI 标签与 SDK WebSocket 4001 退避提示（issue #48）。
-- HTTP 40400（版本过低）错误信息附带可操作的一键升级指引（issue #42）。
+- 运行中的 Host 可自动感知端口变更：`port create` / `port update` / `port delete` 后无需重启 Host，通常约 1 秒内生效；以 `host -p` 指定静态端口时仍需重启，CLI 会给出明确提示与重启命令（issue #50）。
+- 登录流程支持无浏览器环境（headless/容器），会引导改用 `--api-key` 登录；登录超时也不再误报「无可用浏览器」（issue #83）。
+- 统一限流相关文档与错误提示，SDK 连接被限流时给出更明确的退避提示（issue #48）。
+- 当 CLI 版本过低（错误码 40400）时，错误信息中附带一键升级指引（issue #42）。
 
 ### 修复
 
-- 修复 `connect` 会话因残留 `defer` 被立即关闭的问题。
-- 修复 `install.ps1 -Help` 打印帮助后继续执行安装流程的问题（issue #51）。
+- 修复 `connect` 建立连接后可能立即断开的问题。
+- 修复 `install.ps1 -Help` 打印帮助后仍继续执行安装流程的问题（issue #51）。
 
 ## 2026-11-23
 

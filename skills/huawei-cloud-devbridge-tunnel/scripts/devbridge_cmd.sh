@@ -547,7 +547,9 @@ db_ping() {
     fi
     local uri="$1"; shift
 
-    # devbridge ping 持续探测直到 Ctrl+C；退出码 0=全部成功，1=存在失败探测。
+    # devbridge ping 持续探测直到 Ctrl+C 或网络层失败（隧道断开/网关错误/请求未
+    # 到达隧道服务）：业务 4xx/5xx 继续探测，网络层失败立即退出 rc=1，全部成功时
+    # 中断退出 rc=0。
     # 健康检查场景：timeout 限时跑一轮以上，用退出码判定连通性。
     # DB_PING_SECONDS=0 时直通持续观测（需手动终止）。
     if [ "${DB_PING_SECONDS:-1}" = "0" ]; then
@@ -557,10 +559,8 @@ db_ping() {
 
     local secs="${DB_PING_SECONDS:-3}"
     if command -v timeout >/dev/null 2>&1 && [ "$secs" != "0" ]; then
-        # 持续命令被 timeout 截断（rc=124）时 ping 正在跑：退出码语义由 timeout 透传不了，
-        # 改用 --interval 控制节奏 + 限时结束后以 ping 自身退出码为准不可行——因此这里
-        # 直接依赖修复后的 ping 语义：探测失败会让 ping 以 rc=1 结束（不再静默 rc=0），
-        # timeout 正常截断（rc=124）说明探测期间一直活着且未见失败，视为连通。
+        # 探测失败（网络层）时 ping 自身立即以 rc=1 结束并透传；timeout 正常截断
+        # （rc=124）说明限时内探测一直存活且未见失败，视为连通。
         timeout "$secs" devbridge ping "$uri" "$@" 2>&1
         local rc=$?
         if [ "$rc" -eq 124 ]; then

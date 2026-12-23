@@ -161,14 +161,16 @@ Starts an HTTP echo service for verifying that the tunnel link works.
 Sends HTTP ping probes to a URI to check the connectivity and latency of a tunnel URL.
 
 By default `ping` keeps probing until interrupted with `Ctrl+C` / SIGTERM and
-exits with code `0`. A single failed probe does not stop the command: the error
-line is printed, probing continues at the configured interval, and a recovering
-tunnel shows successful lines again.
+exits with code `0` (aligned with `devtunnel ping`). A 4xx/5xx response from
+the tunneled service itself is treated as a normal response and probing
+continues; a transport-level failure (tunnel disconnected, gateway error, or
+the request not reaching the tunnel service) prints the error line and exits
+immediately with code `1`.
 
-| Command                          | Description                                                        |
-| -------------------------------- | ------------------------------------------------------------------ |
-| `devbridge ping <uri>`           | Probe continuously until interrupted, default interval of 1000 ms. |
-| `devbridge ping <uri> -i 500`    | Specify the probe interval in milliseconds.                        |
+| Command                       | Description                                                               |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `devbridge ping <uri>`        | Probe continuously until interrupted or failed, default 1000 ms interval. |
+| `devbridge ping <uri> -i 500` | Specify the probe interval in milliseconds.                               |
 
 Configuration errors such as an invalid URI or a non-positive interval exit with a non-zero code.
 

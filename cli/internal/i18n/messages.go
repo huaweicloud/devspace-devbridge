@@ -193,7 +193,6 @@ type EchoMessages struct {
 	Headers                Message
 	PingResultOK           Message
 	PingResultErr          Message
-	PingFailedSummary      Message
 	InvalidPortNumber      Message
 	IntervalMustBePositive Message
 	InvalidPingURI         Message

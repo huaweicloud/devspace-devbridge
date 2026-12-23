@@ -116,7 +116,7 @@ The echo service returns request details (method, path, headers, and so on) rath
 
 ## Use ping to probe connectivity
 
-`devbridge ping` sends HTTP ping probes to a URI and prints the status code and latency, for checking whether a tunnel URL is reachable.
+`devbridge ping` sends HTTP ping probes to a URI and prints the status code and latency, for checking whether a tunnel URL is reachable. It keeps probing until interrupted (`Ctrl+C` / SIGTERM); a 4xx/5xx from the tunneled service itself is treated as a normal response and probing continues, while a transport-level failure (tunnel disconnected, gateway error, or the request not reaching the tunnel service) prints the error line and exits immediately with code 1.
 
 ### Basic usage
 

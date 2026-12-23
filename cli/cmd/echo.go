@@ -37,11 +37,6 @@ var (
 	pingInterval int
 )
 
-type pingStats struct {
-	total    int
-	failures int
-}
-
 func validatePingURI(rawURI string) error {
 	u, err := url.Parse(rawURI)
 	if err != nil || u.Scheme == "" || u.Host == "" {
@@ -50,58 +45,43 @@ func validatePingURI(rawURI string) error {
 	return nil
 }
 
-// runPingLoop probes uri until the context is cancelled (SIGINT/SIGTERM).
-// A single failed probe never terminates the loop: the failure is reported
-// and the loop keeps waiting for the next interval so a recovering tunnel
-// is observed again — same semantics as devtunnel ping. When the loop ends,
-// the returned error reflects the probe outcomes: all probes succeeded (or
-// none ran) → nil (exit code 0); any probe failed → error (exit code 1),
-// mirroring ICMP ping's exit status.
-func runPingLoop(ctx context.Context, uri string, probe func(context.Context, string) *netutil.PingResult, interval time.Duration, out io.Writer) (pingStats, error) {
-	stats := pingStats{}
+// runPingLoop probes uri until the context is cancelled (SIGINT/SIGTERM) or a
+// probe fails. Business-level errors (the tunneled service's own 4xx/5xx
+// responses) carry a nil Err and never stop the loop, so a recovering tunnel
+// is observed again. Transport-level failures — tunnel disconnected, gateway
+// error, or the request not reaching the tunnel infrastructure — print the
+// error line and end the loop immediately with that error (exit code 1),
+// matching devtunnel ping.
+func runPingLoop(ctx context.Context, uri string, probe func(context.Context, string) *netutil.PingResult, interval time.Duration, out io.Writer) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
 		select {
 		case <-ctx.Done():
-			return stats, pingSummaryError(stats)
+			return nil
 		default:
 		}
 
 		result := probe(ctx, uri)
 		if ctx.Err() != nil {
-			return stats, pingSummaryError(stats)
+			return nil
 		}
-		stats.total++
 		if result.Err != nil {
-			stats.failures++
+			// Fail fast: print the error line and exit with code 1.
 			_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultErr),
 				result.StatusText, result.Latency.Milliseconds(), result.Err)
-		} else {
-			_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultOK),
-				result.StatusText, result.Latency.Milliseconds())
+			return result.Err
 		}
+		_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultOK),
+			result.StatusText, result.Latency.Milliseconds())
 
 		select {
 		case <-ctx.Done():
-			return stats, pingSummaryError(stats)
+			return nil
 		case <-ticker.C:
 		}
 	}
-}
-
-// pingSummaryError summarizes the run on exit, mirroring ICMP ping's closing
-// statistics: a summary line always prints; a non-nil error is returned only
-// when some probe failed, which maps to exit code 1.
-func pingSummaryError(stats pingStats) error {
-	if stats.total == 0 {
-		return nil
-	}
-	if stats.failures > 0 {
-		return fmt.Errorf(i18n.T(i18n.Msg.Echo.PingFailedSummary), stats.total, stats.failures)
-	}
-	return nil
 }
 
 var echoCmd = &cobra.Command{
@@ -138,7 +118,7 @@ var pingCmd = &cobra.Command{
 		probe := func(ctx context.Context, uri string) *netutil.PingResult {
 			return netutil.PingURI(ctx, uri, echoPingTimeout)
 		}
-		_, err := runPingLoop(ctx, uri, probe, interval, cmd.OutOrStdout())
+		err := runPingLoop(ctx, uri, probe, interval, cmd.OutOrStdout())
 		return err
 	}),
 }

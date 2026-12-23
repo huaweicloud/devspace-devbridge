@@ -362,7 +362,7 @@ db_delete <tunnelId>            # Delete tunnel
 | Command | Description |
 |---------|-------------|
 | `db_echo` | Start an HTTP echo service on a local port (default random, 127.0.0.1) to verify tunnel links. |
-| `db_ping <uri>` | Send HTTP ping to a URI, print status code and latency. 持续探测直到被终止：`timeout ${DB_PING_SECONDS:-3}` 限时探测，按退出码判定（0=连通，非 0=断开/失败）；`DB_PING_SECONDS=0` 时直通持续观测（需手动终止）。 |
+| `db_ping <uri>` | Send HTTP ping to a URI, print status code and latency. 持续探测直到终止或网络层失败（业务 4xx/5xx 继续探测，隧道断开/网关错误立即退出）：`timeout ${DB_PING_SECONDS:-3}` 限时探测，按退出码判定（0=连通，非 0=断开/失败）；`DB_PING_SECONDS=0` 时直通持续观测（需手动终止）。 |
 | `devbridge -v <command>` | Enable debug logging for any command. |
 
 ## Parameters

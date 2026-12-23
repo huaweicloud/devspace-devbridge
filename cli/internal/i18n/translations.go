@@ -251,7 +251,6 @@ func registerPingMessages() {
 func registerEchoDiagnosticsMessages() {
 	Msg.Echo.PingResultOK = Message{ZH: "HTTP %s -- %d ms\n", EN: "HTTP %s -- %d ms\n"}
 	Msg.Echo.PingResultErr = Message{ZH: "HTTP %s -- %d ms（错误: %v）\n", EN: "HTTP %s -- %d ms (err: %v)\n"}
-	Msg.Echo.PingFailedSummary = Message{ZH: "探测完成：共 %d 次，失败 %d 次", EN: "probes completed: %d total, %d failed"}
 	Msg.Echo.InvalidPortNumber = Message{
 		ZH: "无效端口号 %d（端口需在 1-65535 之间）",
 		EN: "invalid port number %d (port must be between 1 and 65535)",

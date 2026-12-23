@@ -5,29 +5,29 @@ description: Changes to the DevBridge CLI and related services.
 
 # Changelog
 
-## 2026-12-23 (1.0.0-release)
+## 2026-12-23
 
 ### Added
 
-- `delete`, `delete-all`, and `port delete` now require confirmation before deleting: interactive terminals decline by default and only proceed on `y`/`yes`; `--yes` / `-y` skips the prompt; non-interactive sessions (scripts/CI) fail safely without `--yes` and nothing is deleted (issues #45, #80, #84).
+- `delete`, `delete-all`, and `port delete` now require confirmation before deleting: interactive terminals decline by default and only proceed on `y`/`yes`; `--yes` / `-y` skips the prompt; non-interactive sessions without `--yes` fail safely and nothing is deleted (issues #45, #80, #84).
 - `devbridge show` now reports a **Host online status** field for checking whether a tunnel currently has a Host connection (issue #50).
 
 ### Changes
 
-- `ping` now keeps probing after a failed attempt instead of exiting, and continues according to `--interval` until SIGINT/SIGTERM (aligned with `devtunnel ping`). The exit code reflects probe outcomes, as with ICMP ping: 0 when every probe succeeded, 1 when any probe failed (e.g. tunnel disconnected / gateway error / request did not reach the tunnel service). A one-shot mode is no longer offered; scripts and CI should rely on the exit code of the persistent command (optionally wrapped in `timeout`) (issue #86).
-- The tunnel skill's `db_ping` uses `timeout ${DB_PING_SECONDS:-3}` around the persistent ping and judges connectivity by the exit code; `DB_PING_SECONDS=0` passes the command through for interactive observation.
+- `ping` behavior now matches `devtunnel ping`: it keeps probing until interrupted with `Ctrl+C` and exits with code 0 when all probes succeeded; a 4xx/5xx response from the tunneled service is not treated as a connection failure and probing continues; a network-level error exits immediately with code 1. A one-shot mode is no longer offered; scripts and CI can judge connectivity by the exit code (issue #86).
+- The tunnel skill's `db_ping` follows the new `ping` behavior and judges connectivity by the exit code; setting `DB_PING_SECONDS=0` keeps continuous observation.
 
 ### Improvements
 
-- Host port hot-reload: a running Host refreshes its port set on demand (effective in about 1s), so `port create` / `port update` / `port delete` no longer require a Host restart; the static port mode (`host -p`) still requires a restart, and the CLI prints an explicit hint with a copyable restart command (issue #50).
-- Login now detects environments without a browser (headless/container) and guides users to `--api-key` login; login timeouts use dedicated guidance instead of falsely reporting "no available browser" (issue #83).
-- Aligned rate-limit semantics: unified 429/rate-limit wording across docs, plus improved CLI labels and SDK WebSocket 4001 backoff hints (issue #48).
-- HTTP 40400 (version too low) errors now append an actionable one-click upgrade guide (issue #42).
+- A running Host now picks up port changes automatically: `port create` / `port update` / `port delete` no longer require a Host restart and usually take effect within about a second; static ports given with `host -p` still require a restart, and the CLI prints a clear hint with the restart command (issue #50).
+- Login supports environments without a browser (headless/container) and guides users to `--api-key` login; login timeouts no longer falsely report "no available browser" (issue #83).
+- Unified rate-limit documentation and error messages; the SDK now gives clearer backoff hints when a connection is rate-limited (issue #48).
+- When the CLI version is too low (error code 40400), the error now includes a one-click upgrade guide (issue #42).
 
 ### Fixes
 
-- Fixed a `connect` session being closed immediately by a residual `defer`.
-- Fixed `install.ps1 -Help` continuing with the installation flow after printing help (issue #51).
+- Fixed `connect` sessions possibly closing immediately after being established.
+- Fixed `install.ps1 -Help` continuing the installation flow after printing help (issue #51).
 
 ## 2026-11-23
 
