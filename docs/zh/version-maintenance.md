@@ -17,6 +17,7 @@ description: DevBridge CLI 客户端各版本的支持状态。
 
 | 版本          | 状态   |
 | ------------- | ------ |
+| 1.0.0-release | 支持中 |
 | 0.3.0-release | 支持中 |
 | 0.2.2-release | 支持中 |
 | 0.2.1-release | 已 EOS |

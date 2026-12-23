@@ -54,14 +54,17 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 | `devbridge set <tunnelId>`              | Set the local default tunnel.                    |
 | `devbridge unset`                       | Clear the local default tunnel.                  |
 
+`delete` and `delete-all` ask for confirmation before deleting: in an interactive terminal the prompt declines by default and only `y`/`yes` proceeds; pass `--yes` / `-y` to skip it. In a non-interactive session without `--yes`, the command fails safely and nothing is deleted.
+
 ### Tunnel flags
 
-| Flag | Applies to                                     | Description                       |
-| ---- | ---------------------------------------------- | --------------------------------- |
-| `-n` | `update`                                       | Update the tunnel name.           |
-| `-d` | `create`, `update`, `host` without a tunnel ID | Set the tunnel description.       |
-| `-e` | `create`, `update`, `host` without a tunnel ID | Set the expiration, in hours.     |
-| `-s` | `token`                                        | Token scope: `host` or `connect`. |
+| Flag              | Applies to                                     | Description                       |
+| ----------------- | ---------------------------------------------- | --------------------------------- |
+| `-n`              | `update`                                       | Update the tunnel name.           |
+| `-d`              | `create`, `update`, `host` without a tunnel ID | Set the tunnel description.       |
+| `-e`              | `create`, `update`, `host` without a tunnel ID | Set the expiration, in hours.     |
+| `-s`              | `token`                                        | Token scope: `host` or `connect`. |
+| `--yes`, `-y`     | `delete`, `delete-all`                         | Skip the delete confirmation.     |
 
 ## Ports
 
@@ -73,6 +76,8 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 | `devbridge port update <tunnelId> -p <port>`                       | Update the anonymous-access policy. |
 | `devbridge port delete <tunnelId> -p <port>`                       | Delete a port.                      |
 
+`port delete` asks for confirmation before deleting, with the same behavior as `delete`: interactive terminals decline by default and only `y`/`yes` proceeds, `--yes` / `-y` skips the prompt, and a non-interactive session without `--yes` fails safely.
+
 ### Port flags
 
 | Flag                      | Description                                                                 |
@@ -81,6 +86,7 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 | `--protocol`              | `http`, `https`, or `auto`. Available on creation only; defaults to `auto`. |
 | `--deny-anonymous`        | Deny anonymous access on create or update.                                  |
 | `-a`, `--allow-anonymous` | Allow anonymous access on create or update.                                 |
+| `--yes`, `-y`             | Skip the delete confirmation (`port delete`).                               |
 
 The current CLI doesn't support changing an existing port's protocol. Port commands don't support the `-d` description flag, and there's no bulk-delete command for ports.
 
@@ -159,21 +165,18 @@ exits with code `0`. A single failed probe does not stop the command: the error
 line is printed, probing continues at the configured interval, and a recovering
 tunnel shows successful lines again.
 
-| Command                          | Description                                                             |
-| -------------------------------- | ----------------------------------------------------------------------- |
-| `devbridge ping <uri>`           | Probe continuously until interrupted, default interval of 1000 ms.      |
-| `devbridge ping <uri> -i 500`    | Specify the probe interval in milliseconds.                             |
-| `devbridge ping <uri> --count 1` | Probe exactly N times, then exit (0 if all succeeded, 1 if any failed). |
+| Command                          | Description                                                        |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `devbridge ping <uri>`           | Probe continuously until interrupted, default interval of 1000 ms. |
+| `devbridge ping <uri> -i 500`    | Specify the probe interval in milliseconds.                        |
 
-`--count 0` (the default) means probe until interrupted. Configuration errors
-such as an invalid URI or a non-positive interval exit with a non-zero code.
+Configuration errors such as an invalid URI or a non-positive interval exit with a non-zero code.
 
 Examples:
 
 ```bash
 devbridge ping https://<tunnelId>-8080.devbridge-s2.hwtunnel.com
 devbridge ping http://127.0.0.1:8080 -i 3000
-devbridge ping http://127.0.0.1:8080 --count 1
 ```
 
 Output looks like:

@@ -114,6 +114,8 @@ devbridge delete-all
 
 `delete-all` affects every tunnel in the current workspace. Deleting a tunnel also removes its port configuration, and any existing Host or Connect connections to that tunnel will stop working.
 
+Both commands ask for confirmation before deleting: an interactive terminal declines by default and only proceeds on `y`/`yes`, while `--yes` / `-y` skips the prompt. In a non-interactive session (scripts/CI), the commands fail safely unless `--yes` is provided.
+
 ## Next steps
 
 - [Configure ports for a tunnel](./ports.md)

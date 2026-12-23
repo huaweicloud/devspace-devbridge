@@ -135,6 +135,8 @@ devbridge port delete <tunnelId> -p 8080
 
 There's no bulk-delete command for ports. To remove a whole tunnel and its ports, delete the tunnel.
 
+`port delete` asks for confirmation before deleting: an interactive terminal declines by default and only proceeds on `y`/`yes`, while `--yes` / `-y` skips the prompt. In a non-interactive session (scripts/CI), the command fails safely unless `--yes` is provided.
+
 ## Next steps
 
 - [Use Host to forward local ports](./host.md)
