@@ -58,13 +58,13 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 
 ### Tunnel flags
 
-| Flag              | Applies to                                     | Description                       |
-| ----------------- | ---------------------------------------------- | --------------------------------- |
-| `-n`              | `update`                                       | Update the tunnel name.           |
-| `-d`              | `create`, `update`, `host` without a tunnel ID | Set the tunnel description.       |
-| `-e`              | `create`, `update`, `host` without a tunnel ID | Set the expiration, in hours.     |
-| `-s`              | `token`                                        | Token scope: `host` or `connect`. |
-| `--yes`, `-y`     | `delete`, `delete-all`                         | Skip the delete confirmation.     |
+| Flag          | Applies to                                     | Description                       |
+| ------------- | ---------------------------------------------- | --------------------------------- |
+| `-n`          | `update`                                       | Update the tunnel name.           |
+| `-d`          | `create`, `update`, `host` without a tunnel ID | Set the tunnel description.       |
+| `-e`          | `create`, `update`, `host` without a tunnel ID | Set the expiration, in hours.     |
+| `-s`          | `token`                                        | Token scope: `host` or `connect`. |
+| `--yes`, `-y` | `delete`, `delete-all`                         | Skip the delete confirmation.     |
 
 ## Ports
 
