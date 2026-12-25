@@ -43,7 +43,7 @@ func confirmOrAbort(cmd *cobra.Command, flagNameYes, prompt string) error {
 	if !confirmIsTTY(os.Stdin) {
 		return fmt.Errorf("%s", i18n.T(i18n.Msg.Common.ConfirmNonInteractive))
 	}
-	fmt.Print(prompt)
+	fmt.Fprint(cmd.ErrOrStderr(), prompt)
 	if confirmReader == nil {
 		confirmReader = bufio.NewReader(os.Stdin)
 	}

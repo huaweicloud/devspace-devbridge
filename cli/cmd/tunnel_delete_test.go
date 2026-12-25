@@ -40,8 +40,8 @@ func newDeleteTunnelTestServer(t *testing.T, statuses ...int) (*httptest.Server,
 
 // runTunnelDelete executes deleteCmd.RunE under controlled conditions: flagArgs
 // are parsed as CLI flags, tty controls TTY detection, and answer (when
-// non-empty) is served to the confirmation reader. Returns captured stdout and
-// the RunE error.
+// non-empty) is served to the confirmation reader. Returns captured output
+// (stdout and stderr) and the RunE error.
 func runTunnelDelete(t *testing.T, args []string, flagArgs []string, tty bool, answer string) (string, error) {
 	t.Helper()
 
@@ -74,15 +74,18 @@ func runTunnelDelete(t *testing.T, args []string, flagArgs []string, tty bool, a
 
 	var out bytes.Buffer
 	oldStdout := os.Stdout
+	oldStderr := os.Stderr
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("stdout pipe: %v", err)
 	}
 	os.Stdout = w
+	os.Stderr = w
 
 	runErr := func() error {
 		defer func() {
 			os.Stdout = oldStdout
+			os.Stderr = oldStderr
 			if err := w.Close(); err != nil {
 				t.Logf("pipe write end close failed: %v", err)
 			}

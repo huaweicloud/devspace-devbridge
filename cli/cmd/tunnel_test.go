@@ -93,7 +93,7 @@ func stubSDKClient(t *testing.T) {
 // runDeleteAll executes deleteAllCmd.RunE under controlled conditions:
 // yes toggles the --yes flag, tty controls TTY detection, and answer (when
 // non-empty) is the text served to the confirmation reader. Returns captured
-// stdout and the RunE error.
+// output (stdout and stderr) and the RunE error.
 func runDeleteAll(t *testing.T, yes, tty bool, answer string) (string, error) {
 	t.Helper()
 
@@ -115,22 +115,27 @@ func runDeleteAll(t *testing.T, yes, tty bool, answer string) (string, error) {
 
 	var out bytes.Buffer
 	oldStdout := os.Stdout
+	oldStderr := os.Stderr
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("stdout pipe: %v", err)
 	}
 	os.Stdout = w
+	os.Stderr = w
 
 	err = func() error {
 		// Best-effort pipe teardown: a close failure here would only affect
 		// output capture in this test, which the ReadFrom below still drains.
 		defer func() {
+			os.Stdout = oldStdout
+			os.Stderr = oldStderr
 			if err := w.Close(); err != nil {
 				t.Logf("pipe write end close failed: %v", err)
 			}
 		}()
 		runErr := deleteAllCmd.RunE(deleteAllCmd, nil)
 		os.Stdout = oldStdout
+		os.Stderr = oldStderr
 		if err := w.Close(); err != nil {
 			t.Logf("pipe write end close failed: %v", err)
 		}
@@ -363,5 +368,25 @@ func TestConfirmOrAbortTTYDeclines(t *testing.T) {
 		if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.DeleteAborted)) {
 			t.Errorf("answer %q: error should say aborted, got %v", answer, err)
 		}
+	}
+}
+
+func TestConfirmOrAbortPromptGoesToStderr(t *testing.T) {
+	withTTY(t, true)
+	withAnswer(t, "y\n")
+
+	cmd := newConfirmTestCmd()
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+
+	if err := confirmOrAbort(cmd, "yes", "Confirm delete? "); err != nil {
+		t.Fatalf("y should be accepted: %v", err)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("confirmation prompt must not be written to stdout: %q", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "Confirm delete? ") {
+		t.Errorf("confirmation prompt missing from stderr: %q", stderr.String())
 	}
 }

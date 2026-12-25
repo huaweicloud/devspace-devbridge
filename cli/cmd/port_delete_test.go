@@ -110,15 +110,18 @@ func runPortDelete(t *testing.T, args, flagArgs []string, tty bool, answer strin
 
 	var out bytes.Buffer
 	oldStdout := os.Stdout
+	oldStderr := os.Stderr
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("stdout pipe: %v", err)
 	}
 	os.Stdout = w
+	os.Stderr = w
 
 	runErr := func() error {
 		defer func() {
 			os.Stdout = oldStdout
+			os.Stderr = oldStderr
 			_ = w.Close()
 		}()
 		return portDeleteCmd.RunE(portDeleteCmd, args)
