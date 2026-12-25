@@ -205,8 +205,8 @@ if err != nil {
 	case errors.Is(err, sdk.ErrDuplicateHost):
 		// 已有 Host 在运行
 	case errors.Is(err, sdk.ErrQuotaExceeded):
-		// 配额超限；WS 4001 且 reason 为 `retry after Ns` 时也匹配此错误，
-		// 建议等待时长可通过 *sdk.QuotaExceededError 的 RetryAfter 字段获取
+		// 配额超限；WS 4001 且 reason（如 `too many concurrent connections; retry after 1s`）
+		// 时也匹配此错误，建议等待时长可通过 *sdk.QuotaExceededError 的 RetryAfter 字段获取
 	case errors.Is(err, sdk.ErrInvalidTunnelID):
 		// 隧道 ID 格式无效
 	case errors.Is(err, sdk.ErrInvalidTunnelName):

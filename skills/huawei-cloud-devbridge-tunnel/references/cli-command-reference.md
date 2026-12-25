@@ -341,7 +341,7 @@ Show account quota and current usage.
 devbridge limits
 ```
 
-Output includes reset time, traffic quota/usage, active tunnel count, limits for tunnels/ports/Host, tunnel bandwidth, single-port HTTP request rate, single-port connection count.
+Output includes reset time, traffic quota/usage, active tunnel count, limits for tunnels/ports/Host, tunnel bandwidth, single-port HTTP request rate, concurrent connections per tunnel (shared by all ports of the tunnel).
 
 ---
 

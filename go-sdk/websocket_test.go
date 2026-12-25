@@ -5,7 +5,9 @@
 package sdk
 
 import (
+	"context"
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 	"testing"
@@ -104,6 +106,127 @@ func TestParseSSHCloseErrorRetryAfter(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "1s") {
 		t.Fatalf("error message %q does not surface the suggested wait", err.Error())
+	}
+}
+
+func TestParseSSHCloseErrorAlwaysTyped(t *testing.T) {
+	// A 4001 close without a backoff hint must still return the typed error
+	// so callers can rely on errors.As; RetryAfter falls back to 0.
+	err := parseSSHCloseError(websocket.CloseError{
+		Code:   closeCodeQuotaExceeded,
+		Reason: "quota exceeded for account 1",
+	})
+	if !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("errors.Is(err, ErrQuotaExceeded) = false, err = %v", err)
+	}
+	var quotaErr *QuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("errors.As(err, *QuotaExceededError) = false, err = %v", err)
+	}
+	if quotaErr.RetryAfter != 0 {
+		t.Fatalf("RetryAfter = %v, want 0", quotaErr.RetryAfter)
+	}
+}
+
+func TestParsePolicyViolationAlwaysTyped(t *testing.T) {
+	// Old gateways send 1008 + "too many concurrent connections" without a
+	// trailing retry hint; the typed error must still be returned.
+	err := parseSSHCloseError(websocket.CloseError{
+		Code:   websocket.StatusPolicyViolation,
+		Reason: "too many concurrent connections",
+	})
+	if !errors.Is(err, ErrQuotaExceeded) {
+		t.Fatalf("errors.Is(err, ErrQuotaExceeded) = false, err = %v", err)
+	}
+	var quotaErr *QuotaExceededError
+	if !errors.As(err, &quotaErr) {
+		t.Fatalf("errors.As(err, *QuotaExceededError) = false, err = %v", err)
+	}
+	if quotaErr.RetryAfter != 0 {
+		t.Fatalf("RetryAfter = %v, want 0", quotaErr.RetryAfter)
+	}
+}
+
+func TestQuotaExceededErrorNoDuplicateHint(t *testing.T) {
+	// When the close reason already carries the backoff phrase, the wait
+	// duration must appear only once in the error string.
+	err := &QuotaExceededError{
+		RetryAfter: time.Second,
+		Reason:     "too many concurrent connections; retry after 1s",
+	}
+	if got := strings.Count(err.Error(), "1s"); got != 1 {
+		t.Fatalf("error message %q mentions the wait duration %d times, want 1", err.Error(), got)
+	}
+	if !strings.Contains(err.Error(), "too many concurrent connections") {
+		t.Fatalf("error message %q does not preserve the close reason", err.Error())
+	}
+}
+
+func TestQuotaExceededErrorHintWithoutReason(t *testing.T) {
+	err := &QuotaExceededError{RetryAfter: 2 * time.Second}
+	if !strings.Contains(err.Error(), "2s") {
+		t.Fatalf("error message %q does not surface the suggested wait", err.Error())
+	}
+}
+
+func TestParseRetryAfterHeader(t *testing.T) {
+	tests := []struct {
+		name string
+		v    string
+		want time.Duration
+	}{
+		{name: "delay seconds", v: "3", want: 3 * time.Second},
+		{name: "padded seconds", v: " 12 ", want: 12 * time.Second},
+		{name: "http-date form unsupported", v: "Wed, 21 Oct 2026 07:28:00 GMT", want: 0},
+		{name: "negative", v: "-1", want: 0},
+		{name: "empty", v: "", want: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseRetryAfterHeader(tt.v); got != tt.want {
+				t.Fatalf("parseRetryAfterHeader(%q) = %v, want %v", tt.v, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNoteDialAttemptRetryAfter(t *testing.T) {
+	d := New(Config{})
+	resp := &http.Response{
+		StatusCode: http.StatusTooManyRequests,
+		Header:     http.Header{"Retry-After": []string{"5"}},
+		Body:       io.NopCloser(strings.NewReader("too many concurrent connections")),
+	}
+	_, retryAfter, ok := d.noteDialAttempt(resp, 0)
+	if !ok {
+		t.Fatalf("noteDialAttempt() ok = false, want true")
+	}
+	if retryAfter != 5*time.Second {
+		t.Fatalf("noteDialAttempt() retryAfter = %v, want 5s", retryAfter)
+	}
+
+	resp2 := &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{},
+		Body:       io.NopCloser(strings.NewReader("")),
+	}
+	if _, _, ok := d.noteDialAttempt(resp2, 0); ok {
+		t.Fatalf("noteDialAttempt() ok = true for non-429 response, want false")
+	}
+}
+
+func TestSleepBeforeRetryHonorsRetryAfter(t *testing.T) {
+	// The pause must never be shorter than the gateway-suggested interval.
+	start := time.Now()
+	if err := sleepBeforeRetry(context.Background(), 0, 30*time.Millisecond); err != nil {
+		t.Fatalf("sleepBeforeRetry() = %v", err)
+	}
+	if elapsed := time.Since(start); elapsed < 30*time.Millisecond {
+		t.Fatalf("sleepBeforeRetry() waited %v, want >= 30ms", elapsed)
+	}
+
+	if err := sleepBeforeRetry(context.Background(), 0, 0); err != nil {
+		t.Fatalf("sleepBeforeRetry() = %v", err)
 	}
 }
 

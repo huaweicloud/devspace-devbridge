@@ -60,14 +60,22 @@ type QuotaExceededError struct {
 }
 
 func (e *QuotaExceededError) Error() string {
+	reason := strings.TrimSpace(e.Reason)
 	if e.RetryAfter > 0 {
 		hint := fmt.Sprintf(i18n.T(i18n.MsgQuotaExceededRetryAfter), e.RetryAfter.String())
-		if reason := strings.TrimSpace(e.Reason); reason != "" {
-			return fmt.Sprintf("%s (%s: %s)", ErrQuotaExceeded.Error(), hint, reason)
+		if reason == "" {
+			return fmt.Sprintf("%s (%s)", ErrQuotaExceeded.Error(), hint)
 		}
-		return fmt.Sprintf("%s (%s)", ErrQuotaExceeded.Error(), hint)
+		if strings.Contains(reason, e.RetryAfter.String()) {
+			// The reason already ends with the backoff hint (for example
+			// "too many concurrent connections; retry after 1s"), so the
+			// wait duration is already on the wire; a separate hint suffix
+			// would duplicate it.
+			return fmt.Sprintf("%s (%s)", ErrQuotaExceeded.Error(), reason)
+		}
+		return fmt.Sprintf("%s (%s: %s)", ErrQuotaExceeded.Error(), hint, reason)
 	}
-	if reason := strings.TrimSpace(e.Reason); reason != "" {
+	if reason != "" {
 		return fmt.Sprintf("%s: %s", ErrQuotaExceeded.Error(), reason)
 	}
 	return ErrQuotaExceeded.Error()

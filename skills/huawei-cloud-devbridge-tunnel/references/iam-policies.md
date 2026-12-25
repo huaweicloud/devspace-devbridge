@@ -86,7 +86,7 @@ devbridge connect <tunnelId> --token <jwt>
 devbridge limits
 ```
 
-Shows account quota and current usage: reset time, traffic quota and used traffic, active tunnel count, tunnel/port/Host count limits, tunnel bandwidth limit, single-port HTTP request rate limit, single-port connection count limit.
+Shows account quota and current usage: reset time, traffic quota and used traffic, active tunnel count, tunnel/port/Host count limits, tunnel bandwidth limit, single-port HTTP request rate limit, concurrent connections per tunnel (shared by all ports of the tunnel) limit.
 
 ## Required Permissions
 

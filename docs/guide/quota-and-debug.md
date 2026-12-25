@@ -32,7 +32,7 @@ The output includes:
 - When creating a tunnel or port fails, check whether you've hit the count limit.
 - When Host or Connect traffic looks abnormal, check whether you've hit the traffic or bandwidth limit.
 - When requests are rate-limited, check whether you've hit the request-rate or concurrent-connection limit.
-- When a public URL returns `429`, check the response body (`rate limit exceeded` vs. `too many concurrent connections`) and see the [troubleshooting guide](../reference/troubleshooting.md); once infra PR #33 is deployed, also read `Retry-After`.
+- When a public URL returns `429`, check the response body (`rate limit exceeded` vs. `too many concurrent connections`) and see the [troubleshooting guide](../reference/troubleshooting.md); also read `Retry-After` once the gateway returns it.
 
 :::
 
@@ -59,20 +59,20 @@ The `devbridge limits` output shows the configured limit values; the relay gatew
 
 ### Rate-limit response headers
 
-Once infra PR #33 is deployed, data-plane `429` responses from the relay gateway will carry:
+Once the relay-gateway rollout lands, data-plane `429` responses from the relay gateway will carry:
 
 - `Retry-After`: how long the client should wait before retrying.
 - `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`: current allowance information.
 
 ::: warning Current gateway behavior
-Until infra PR #33 is deployed, the production relay gateway does **not** return `Retry-After` or `RateLimit-*` headers on data-plane `429` responses. Before then, distinguish the two limits only by the plain-text body (`rate limit exceeded` vs. `too many concurrent connections`) and retry with your own backoff and jitter.
+These headers are implemented by the relay gateway, which is not part of this repository; the rollout is tracked as a cross-repository dependency in [huaweicloud/devbridge-infra#33](https://github.com/huaweicloud/devbridge-infra/pull/33) and is not verified end to end in this repository. Until the gateway you connect to returns them, distinguish the two limits only by the plain-text body (`rate limit exceeded` vs. `too many concurrent connections`) and retry with your own backoff and jitter.
 :::
 
 When the headers are present, use `Retry-After` as the primary wait signal; always use the body text to tell which limit was hit.
 
 ### Client recommendations
 
-- Read `Retry-After` when present and retry after that interval with backoff and jitter; when the header is absent (including before infra PR #33 lands), apply your own backoff and jitter; do not retry immediately in a tight loop.
+- Read `Retry-After` when present and retry after that interval with backoff and jitter; when the header is absent, apply your own backoff and jitter; do not retry immediately in a tight loop.
 - Cap the connection pool per tunnel at 100 or lower, and share that budget across all ports of the tunnel instead of setting 100 per port.
 - Spread traffic across multiple tunnels or ports when a single `(tunnel, port)` bucket is saturated.
 - Reuse keep-alive connections and close idle ones; a browser may open 6–10 connections per page, and long-lived connections (SSE/WebSocket) also occupy slots.

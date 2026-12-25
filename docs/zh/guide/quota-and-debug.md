@@ -32,7 +32,7 @@ devbridge limits
 - 创建隧道或端口失败时，确认是否达到数量上限；
 - Host 或 Connect 流量异常时，确认是否达到流量或带宽上限；
 - 请求被限流时，确认是否达到请求频率或并发连接上限；
-- 公网 URL 返回 `429` 时，先按响应体（`rate limit exceeded` 或 `too many concurrent connections`）区分限制类型并参考[问题排查](../reference/troubleshooting.md)；待 infra PR #33 部署后再读取 `Retry-After`。
+- 公网 URL 返回 `429` 时，先按响应体（`rate limit exceeded` 或 `too many concurrent connections`）区分限制类型并参考[问题排查](../reference/troubleshooting.md）；网关返回 `Retry-After` 后再读取该响应头。
 
 :::
 
@@ -59,20 +59,20 @@ devbridge limits
 
 ### 限流响应头
 
-待 infra PR #33 部署后，中继网关返回的数据面 `429` 响应将携带：
+中继网关侧的变更落地后，其返回的数据面 `429` 响应将携带：
 
 - `Retry-After`：建议客户端等待后重试的时长；
 - `RateLimit-Limit`、`RateLimit-Remaining`、`RateLimit-Reset`：当前限流窗口信息。
 
 ::: warning 当前网关行为
-infra PR #33 部署前，生产环境的中继网关尚未在数据面 `429` 响应中返回 `Retry-After` 与 `RateLimit-*` 响应头。在此之前仅能通过纯文本 body（`rate limit exceeded` 与 `too many concurrent connections`）区分两类限制，并由客户端自行退避与抖动重试。
+这些响应头由中继网关实现，不在本仓库内；该变更作为跨仓依赖项在 [huaweicloud/devbridge-infra#33](https://github.com/huaweicloud/devbridge-infra/pull/33) 跟踪，尚未在本仓库端到端验证。在所连网关返回这些响应头之前，仅能通过纯文本 body（`rate limit exceeded` 与 `too many concurrent connections`）区分两类限制，并由客户端自行退避与抖动重试。
 :::
 
 响应头存在时，优先按 `Retry-After` 等待重试；始终通过 body 文本区分触发的是哪类限制。
 
 ### 客户端处理建议
 
-- 响应头存在时读取 `Retry-After`，按该时长叠加退避与抖动后重试；该响应头缺失时（含 infra PR #33 部署前）自行退避与抖动重试，避免紧密循环立即重试；
+- 响应头存在时读取 `Retry-After`，按该时长叠加退避与抖动后重试；该响应头缺失时自行退避与抖动重试，避免紧密循环立即重试；
 - 单隧道连接池上限设为 100 或更低，并让隧道内所有端口共享该预算，而不是每个端口各设 100；
 - 单个 `(tunnel, port)` 桶饱和时，把流量分摊到多条隧道或多个端口；
 - 复用 keep-alive 连接并及时关闭空闲连接；浏览器单页可能建立 6–10 个连接，SSE/WebSocket 等长连接也会占用名额。
