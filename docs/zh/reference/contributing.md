@@ -81,6 +81,8 @@ go version
 
 ### 安装 golangci-lint（可选，CLI 贡献者推荐）
 
+CLI 使用 golangci-lint v2 配置格式，请安装 v2.x：
+
 ```bash
 # 参见官方安装指南: https://golangci-lint.run/usage/install/
 # macOS: brew install golangci-lint
@@ -91,7 +93,7 @@ curl -sSfL https://raw.githubusercontent.com/golangci-lint/golangci-lint/master/
 验证安装：
 
 ```bash
-golangci-lint version
+golangci-lint version   # v2.x
 ```
 
 ### 一次性确认

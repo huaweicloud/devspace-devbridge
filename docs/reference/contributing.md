@@ -81,6 +81,8 @@ go version
 
 ### Install golangci-lint (optional, recommended for CLI contributors)
 
+The CLI uses the golangci-lint v2 format, so install v2.x:
+
 ```bash
 # See the official guide: https://golangci-lint.run/usage/install/
 # macOS: brew install golangci-lint
@@ -91,7 +93,7 @@ curl -sSfL https://raw.githubusercontent.com/golangci-lint/golangci-lint/master/
 Verify:
 
 ```bash
-golangci-lint version
+golangci-lint version   # v2.x
 ```
 
 ### One-time check

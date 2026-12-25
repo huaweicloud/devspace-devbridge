@@ -132,14 +132,14 @@ func runHTTPEcho(addr string) error {
 
 func handleHTTPEcho(w http.ResponseWriter, r *http.Request) {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.Method), r.Method))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.URL), r.URL.String()))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.Host), r.Host))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.RemoteAddr), r.RemoteAddr))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.Proto), r.Proto))
-	sb.WriteString(fmt.Sprintf("%s:\n", i18n.T(i18n.Msg.Echo.Headers)))
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.Method), r.Method)
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.URL), r.URL.String())
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.Host), r.Host)
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.RemoteAddr), r.RemoteAddr)
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.Proto), r.Proto)
+	fmt.Fprintf(&sb, "%s:\n", i18n.T(i18n.Msg.Echo.Headers))
 	for k, v := range r.Header {
-		sb.WriteString(fmt.Sprintf("  %s: %v\n", k, v))
+		fmt.Fprintf(&sb, "  %s: %v\n", k, v)
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
