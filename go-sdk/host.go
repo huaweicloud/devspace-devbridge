@@ -131,7 +131,7 @@ func (d *Devbridge) Host(ctx context.Context, cfg HostConfig) error {
 		return d.runHostSession(ctx, params, cfg.OnReady, cfg.OnPortsChanged)
 	}, reconnectDecision{
 		// onConnected runs after shouldStop, so everConnected is the prior value.
-		shouldStop: d.hostAbortDecision(cfg.TunnelID, everConnected),
+		shouldStop: d.hostAbortDecision(cfg.TunnelID, &everConnected),
 		onReconnect: func(err error) {
 			d.statusln(i18n.T(i18n.MsgReconnecting))
 		},
@@ -144,10 +144,11 @@ func (d *Devbridge) Host(ctx context.Context, cfg HostConfig) error {
 // hostAbortDecision returns true when the reconnect loop must stop instead of
 // retrying: duplicate host before the first connection, gateway rejection
 // (quota/tunnel), or failed authentication (retrying cannot fix those).
-// everConnected reports whether the session was connected at least once.
-func (d *Devbridge) hostAbortDecision(tunnelID string, everConnected bool) func(error) bool {
+// everConnected reports whether the session was connected at least once; it is
+// read through a pointer so the closure sees updates made by onConnected.
+func (d *Devbridge) hostAbortDecision(tunnelID string, everConnected *bool) func(error) bool {
 	return func(err error) bool {
-		if errors.Is(err, ErrDuplicateHost) && !everConnected {
+		if errors.Is(err, ErrDuplicateHost) && !*everConnected {
 			d.logger.Debug("duplicate host, tunnel already has a listener", "tunnelID", tunnelID)
 			return true
 		}

@@ -480,3 +480,43 @@ func TestTunnelStatusHostOnline(t *testing.T) {
 		})
 	}
 }
+
+// A duplicate host aborts only before the first successful connection. Once
+// the session has connected (onConnected sets everConnected), a later
+// ErrDuplicateHost must be retried instead of terminating the Host.
+func TestHostAbortDecisionDuplicateHostTracksConnectedState(t *testing.T) {
+	d := newTestDevbridge()
+	everConnected := false
+	decision := d.hostAbortDecision("abcd2345", &everConnected)
+
+	if !decision(ErrDuplicateHost) {
+		t.Fatal("duplicate host before the first connection must abort")
+	}
+
+	// Mirrors onConnected setting everConnected = true after the first session.
+	everConnected = true
+	if decision(ErrDuplicateHost) {
+		t.Fatal("duplicate host after a successful connection must be retried")
+	}
+}
+
+// Terminal rejections other than duplicate-host still abort regardless of the
+// connected state.
+func TestHostAbortDecisionTerminalErrors(t *testing.T) {
+	d := newTestDevbridge()
+	everConnected := true
+	decision := d.hostAbortDecision("abcd2345", &everConnected)
+
+	if !decision(ErrQuotaExceeded) {
+		t.Fatal("quota rejection must abort")
+	}
+	if !decision(ErrTunnelNotFound) {
+		t.Fatal("tunnel-not-found rejection must abort")
+	}
+	if !decision(ErrAuthFailed) {
+		t.Fatal("authentication failure must abort")
+	}
+	if decision(errors.New("transient network error")) {
+		t.Fatal("transient error must be retried")
+	}
+}
