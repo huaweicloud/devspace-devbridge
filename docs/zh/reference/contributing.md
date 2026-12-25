@@ -81,6 +81,8 @@ go version
 
 ### 安装 golangci-lint（可选，CLI 贡献者推荐）
 
+CLI 使用 golangci-lint v2 配置格式，请安装 v2.x：
+
 ```bash
 # 参见官方安装指南: https://golangci-lint.run/usage/install/
 # macOS: brew install golangci-lint
@@ -91,7 +93,7 @@ curl -sSfL https://raw.githubusercontent.com/golangci-lint/golangci-lint/master/
 验证安装：
 
 ```bash
-golangci-lint version
+golangci-lint version   # v2.x
 ```
 
 ### 一次性确认
@@ -369,25 +371,27 @@ export DEVBRIDGE_LANG=zh
 
 ### 构建时地址注入（ldflags）
 
-REST API 基础地址、登录页面 URL 和 WebSocket 网关地址在构建时通过 `-ldflags` 注入。Makefile 暴露四个变量：
+REST API 基础地址、API Key 校验地址、登录页面 URL 和 WebSocket 网关地址在构建时通过 `-ldflags` 注入。Makefile 暴露五个变量：
 
-| Makefile 变量    | 注入目标                     | 用途                            |
-| ---------------- | ---------------------------- | ------------------------------- |
-| `SERVER_DOMAIN`  | `config.DefaultServerDomain` | REST API 服务器域名             |
-| `LOGIN_URL`      | `auth.LoginURL`              | 浏览器登录页面 URL              |
-| `GATEWAY_ADDR`   | `config.ServerAddr`          | WebSocket 网关地址（host:port） |
-| `CLUSTER_DOMAIN` | `config.ServerHost`          | WebSocket 网关 SNI host         |
+| Makefile 变量      | 注入目标                     | 用途                            |
+| ------------------ | ---------------------------- | ------------------------------- |
+| `SERVER_DOMAIN`    | `config.DefaultServerDomain` | REST API 服务器域名             |
+| `NS_SERVER_DOMAIN` | `config.NSServerDomain`      | API Key 校验服务域名            |
+| `LOGIN_URL`        | `auth.LoginURL`              | 浏览器登录页面 URL              |
+| `GATEWAY_ADDR`     | `config.ServerAddr`          | WebSocket 网关地址（host:port） |
+| `CLUSTER_DOMAIN`   | `config.ServerHost`          | WebSocket 网关 SNI host         |
 
-完整的 REST API 基础地址是裸域名 `SERVER_DOMAIN`；SDK 会在每个请求路径前统一加上 `/v1` 版本前缀。
+完整的 REST API 基础地址是裸域名 `SERVER_DOMAIN`；SDK 会在每个请求路径前统一加上 `/v1` 版本前缀。自定义环境中 `NS_SERVER_DOMAIN` 默认跟随 `SERVER_DOMAIN`，生产构建则将其指向独立的 API Key 校验域名。
 
 生产构建（`build-prod`）注入的地址：
 
-| 变量             | `build-prod`                                 |
-| ---------------- | -------------------------------------------- |
-| `SERVER_DOMAIN`  | `https://bridge.developer.myhuaweicloud.com` |
-| `LOGIN_URL`      | `https://devstation.connect.huaweicloud.com` |
-| `GATEWAY_ADDR`   | `gateway.devbridge-s2.hwtunnel.com:443`      |
-| `CLUSTER_DOMAIN` | `devbridge-s2.hwtunnel.com`                  |
+| 变量               | `build-prod`                                 |
+| ------------------ | -------------------------------------------- |
+| `SERVER_DOMAIN`    | `https://bridge.developer.myhuaweicloud.com` |
+| `NS_SERVER_DOMAIN` | `https://ns.developer.myhuaweicloud.com`     |
+| `LOGIN_URL`        | `https://devstation.connect.huaweicloud.com` |
+| `GATEWAY_ADDR`     | `gateway.devbridge-s2.hwtunnel.com:443`      |
+| `CLUSTER_DOMAIN`   | `devbridge-s2.hwtunnel.com`                  |
 
 要对接自定义环境，覆盖任意变量即可：
 
@@ -399,12 +403,14 @@ make build-dev SERVER_DOMAIN=https://my-test-server.com LOGIN_URL=https://my-log
 
 ### 与 API 文档的对应关系
 
-[REST API](/zh/reference/api) 文档中的 API 基于裸域名 `SERVER_DOMAIN`，并由 SDK 给每个接口路径统一加上 `/v1` 版本前缀：
+[REST API](/zh/reference/api) 文档中的业务 API 基于裸域名 `SERVER_DOMAIN`，并由 SDK 给每个接口路径统一加上 `/v1` 版本前缀：
 
 ```text
 https://bridge.developer.myhuaweicloud.com  +  /v1/tunnels
 = https://bridge.developer.myhuaweicloud.com/v1/tunnels
 ```
+
+API Key 校验接口 `/v1/api-keys/check` 由独立的 `NS_SERVER_DOMAIN` 提供。
 
 ---
 

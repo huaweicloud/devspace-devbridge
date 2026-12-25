@@ -2,10 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
-// Package httpclient implements the low-level HTTP communication for the DevBridge REST API.
-//
-// It is only for the SDK root package (Go internal mechanism, not importable externally), and handles:
-// request construction and auth headers, error status codes, business error parsing, and request/response logging.
+// Package httpclient implements the low-level HTTP transport for the DevBridge REST API.
 package httpclient
 
 import (
@@ -16,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -32,14 +30,46 @@ const (
 	headerErrorOrigin = "X-DevBridge-Error-Origin"
 )
 
+// Install script URLs, kept verbatim in sync with the constants in
+// cli/internal/updater/updater.go (go-sdk and cli are separate Go modules,
+// so the strings are duplicated here on purpose).
+const (
+	gitCodeInstallSh = "https://gitcode.com/CloudDeveloperDepartment/devbrige/releases/download/latest/install.sh"
+	gitCodeInstallPs = "https://gitcode.com/CloudDeveloperDepartment/devbrige/releases/download/latest/install.ps1"
+	githubInstallSh  = "https://github.com/huaweicloud/devspace-devbridge/releases/latest/download/install.sh"
+	githubInstallPs  = "https://github.com/huaweicloud/devspace-devbridge/releases/latest/download/install.ps1"
+)
+
 // APIError represents a business error returned by the server.
 type APIError struct {
 	Code    string // error code, e.g. "HD.98320078"
 	Message string // error description
+
+	// upgrade, when non-empty, appends an actionable upgrade guide to Error().
+	// It is only set for the deprecated-route error code 40400; all other
+	// errors render exactly as before.
+	upgrade string
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("error code: %s, error message: %s", e.Code, e.Message)
+	msg := fmt.Sprintf("error code: %s, error message: %s", e.Code, e.Message)
+	if e.upgrade != "" {
+		msg += "\n" + e.upgrade
+	}
+	return msg
+}
+
+// upgradeGuide returns the bilingual upgrade notice and platform install commands.
+func upgradeGuide() string {
+	var cmds string
+	if runtime.GOOS == "windows" {
+		cmds = fmt.Sprintf("Update:\n  # GitCode\n  irm %s | iex\n\n  # GitHub\n  irm %s | iex",
+			gitCodeInstallPs, githubInstallPs)
+	} else {
+		cmds = fmt.Sprintf("Update:\n  # GitCode\n  curl -fsSL %s | bash\n\n  # GitHub\n  curl -fsSL %s | bash",
+			gitCodeInstallSh, githubInstallSh)
+	}
+	return i18n.T(i18n.MsgLegacyAPIUpgrade) + "\n" + cmds
 }
 
 // UpgradeRequiredError indicates the server rejected the request because the
@@ -76,15 +106,16 @@ type Client struct {
 	Logger  *slog.Logger
 }
 
-// New creates an HTTP client. When httpClient is nil a default client with a
-// 30s timeout is created; otherwise the caller-provided client is used.
+const apiRequestTimeout = 30 * time.Second // overall REST request timeout
+
+// New creates an HTTP client, using a default 30s-timeout client when httpClient is nil.
 func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *Client {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	if httpClient == nil {
 		httpClient = &http.Client{
-			Timeout: 30 * time.Second,
+			Timeout: apiRequestTimeout,
 		}
 	}
 	return &Client{
@@ -95,20 +126,52 @@ func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *
 	}
 }
 
+// Get performs a GET request and unmarshals the JSON response into result.
 func (c *Client) Get(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodGet, path, nil, result)
 }
 
+// Post performs a POST request with a JSON body and unmarshals the JSON response into result.
 func (c *Client) Post(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, http.MethodPost, path, body, result)
 }
 
+// Put performs a PUT request with a JSON body and unmarshals the JSON response into result.
 func (c *Client) Put(ctx context.Context, path string, body, result any) error {
 	return c.Do(ctx, http.MethodPut, path, body, result)
 }
 
+// Delete performs a DELETE request and unmarshals the JSON response into result.
 func (c *Client) Delete(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodDelete, path, nil, result)
+}
+
+// legacyRouteNotFoundCode is the gateway's error code for deprecated relay-controller routes.
+const legacyRouteNotFoundCode = "40400"
+
+// interpretErrorResponse converts a non-2xx response into its typed APIError, or
+// an HTTP error annotated with the response origin and request ID.
+func (c *Client) interpretErrorResponse(resp *http.Response, respBody []byte) error {
+	if apiErr := parseAPIError(respBody); apiErr != nil {
+		if apiErr.Code == legacyRouteNotFoundCode {
+			apiErr.upgrade = upgradeGuide()
+		}
+		return apiErr
+	}
+	// No X-Served-By: the response did not come from the tunnel (likely
+	// blocked by firewall/LB/CDN); only then attach origin/request ID.
+	servedBy := resp.Header.Get(headerServedBy)
+	if servedBy == "" {
+		return fmt.Errorf(i18n.T(i18n.MsgNotReachedTunnel))
+	}
+	// X-DevBridge-Error-Origin is a custom header WAF/ELB won't rewrite, so
+	// it beats Server; "service" marks the tunneled service's own response.
+	if resp.Header.Get(headerErrorOrigin) == "service" {
+		return fmt.Errorf(i18n.T(i18n.MsgServiceHTTPErrorWithMeta),
+			resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
+	}
+	return fmt.Errorf(i18n.T(i18n.MsgServerHTTPErrorWithMeta),
+		resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
 }
 
 // Do sends an HTTP request and handles the response.
@@ -140,7 +203,11 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any) 
 	if err != nil {
 		return fmt.Errorf(i18n.T(i18n.MsgHTTPRequestFailed), err)
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			c.Logger.Debug("http response body close failed", "err", err)
+		}
+	}()
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -154,23 +221,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, result any) 
 	}
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		if apiErr := parseAPIError(respBody); apiErr != nil {
-			return apiErr
-		}
-		// No X-Served-By: the response did not come from the tunnel (likely
-		// blocked by firewall/LB/CDN); only then attach origin/request ID.
-		servedBy := resp.Header.Get(headerServedBy)
-		if servedBy == "" {
-			return fmt.Errorf(i18n.T(i18n.MsgNotReachedTunnel))
-		}
-		// X-DevBridge-Error-Origin is a custom header WAF/ELB won't rewrite, so
-		// it beats Server; "service" marks the tunneled service's own response.
-		if resp.Header.Get(headerErrorOrigin) == "service" {
-			return fmt.Errorf(i18n.T(i18n.MsgServiceHTTPErrorWithMeta),
-				resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
-		}
-		return fmt.Errorf(i18n.T(i18n.MsgServerHTTPErrorWithMeta),
-			resp.StatusCode, string(respBody), servedBy, resp.Header.Get(headerRequestID))
+		return c.interpretErrorResponse(resp, respBody)
 	}
 
 	if result != nil && len(respBody) > 0 {
@@ -195,9 +246,7 @@ func (c *Client) logRequest(req *http.Request, body []byte) {
 	c.Logger.LogAttrs(context.Background(), slog.LevelDebug, "HTTP request", attrs...)
 }
 
-// logRequestHeaders dumps the final request headers after the transport has
-// run (so headers injected by a caller-provided RoundTripper, such as the
-// CLI's User-Agent, are included).
+// logRequestHeaders logs the final request headers, including those added by a custom RoundTripper.
 func (c *Client) logRequestHeaders(req *http.Request) {
 	if !c.Logger.Enabled(context.Background(), slog.LevelDebug) {
 		return
@@ -245,8 +294,7 @@ func parseAPIError(body []byte) *APIError {
 	return nil
 }
 
-// parseMessage extracts the "message" field from a flat {"code","message"}
-// business response, falling back to the raw body when it can't be parsed.
+// parseMessage extracts the message field from a flat error body, falling back to the raw body.
 func parseMessage(body []byte) string {
 	var fb flatErrorBody
 	if json.Unmarshal(body, &fb) == nil && fb.Message != "" {

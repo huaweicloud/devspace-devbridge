@@ -45,6 +45,10 @@ jobs:
           path: docs/.vitepress/dist
 
   deploy:
+    # Only master may publish to the github-pages environment; develop pushes
+    # run the build/audit checks but skip deployment (the environment
+    # protection rules reject non-allowed branches anyway).
+    if: github.ref == 'refs/heads/master'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

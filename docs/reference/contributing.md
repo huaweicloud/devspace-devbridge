@@ -81,6 +81,8 @@ go version
 
 ### Install golangci-lint (optional, recommended for CLI contributors)
 
+The CLI uses the golangci-lint v2 format, so install v2.x:
+
 ```bash
 # See the official guide: https://golangci-lint.run/usage/install/
 # macOS: brew install golangci-lint
@@ -91,7 +93,7 @@ curl -sSfL https://raw.githubusercontent.com/golangci-lint/golangci-lint/master/
 Verify:
 
 ```bash
-golangci-lint version
+golangci-lint version   # v2.x
 ```
 
 ### One-time check
@@ -369,25 +371,27 @@ export DEVBRIDGE_LANG=zh
 
 ### Build-time address injection (ldflags)
 
-The REST API base URL, login page URL, and WebSocket gateway address are injected at build time via `-ldflags`. The Makefile exposes four variables:
+The REST API base URL, API Key validation address, login page URL, and WebSocket gateway address are injected at build time via `-ldflags`. The Makefile exposes five variables:
 
-| Makefile variable | Injected into                | Purpose                       |
-| ----------------- | ---------------------------- | ----------------------------- |
-| `SERVER_DOMAIN`   | `config.DefaultServerDomain` | REST API server domain        |
-| `LOGIN_URL`       | `auth.LoginURL`              | Browser login page URL        |
-| `GATEWAY_ADDR`    | `config.ServerAddr`          | WebSocket gateway (host:port) |
-| `CLUSTER_DOMAIN`  | `config.ServerHost`          | WebSocket gateway SNI host    |
+| Makefile variable  | Injected into                | Purpose                       |
+| ------------------ | ---------------------------- | ----------------------------- |
+| `SERVER_DOMAIN`    | `config.DefaultServerDomain` | REST API server domain        |
+| `NS_SERVER_DOMAIN` | `config.NSServerDomain`      | API Key validation domain     |
+| `LOGIN_URL`        | `auth.LoginURL`              | Browser login page URL        |
+| `GATEWAY_ADDR`     | `config.ServerAddr`          | WebSocket gateway (host:port) |
+| `CLUSTER_DOMAIN`   | `config.ServerHost`          | WebSocket gateway SNI host    |
 
-The full REST API base URL is the bare `SERVER_DOMAIN`; the SDK prepends a `/v1` version prefix to each request path.
+The full REST API base URL is the bare `SERVER_DOMAIN`; the SDK prepends a `/v1` version prefix to each request path. `NS_SERVER_DOMAIN` defaults to `SERVER_DOMAIN` for custom environments, while the production build points it at the dedicated API Key validation host.
 
 The production build (`build-prod`) injects these addresses:
 
-| Variable         | `build-prod`                                 |
-| ---------------- | -------------------------------------------- |
-| `SERVER_DOMAIN`  | `https://bridge.developer.myhuaweicloud.com` |
-| `LOGIN_URL`      | `https://devstation.connect.huaweicloud.com` |
-| `GATEWAY_ADDR`   | `gateway.devbridge-s2.hwtunnel.com:443`      |
-| `CLUSTER_DOMAIN` | `devbridge-s2.hwtunnel.com`                  |
+| Variable           | `build-prod`                                 |
+| ------------------ | -------------------------------------------- |
+| `SERVER_DOMAIN`    | `https://bridge.developer.myhuaweicloud.com` |
+| `NS_SERVER_DOMAIN` | `https://ns.developer.myhuaweicloud.com`     |
+| `LOGIN_URL`        | `https://devstation.connect.huaweicloud.com` |
+| `GATEWAY_ADDR`     | `gateway.devbridge-s2.hwtunnel.com:443`      |
+| `CLUSTER_DOMAIN`   | `devbridge-s2.hwtunnel.com`                  |
 
 To target a custom environment, override any variable:
 
@@ -399,12 +403,14 @@ When modifying these variables, update both `Makefile` and `.goreleaser.yaml` (o
 
 ### Relationship to the API documentation
 
-The REST API in [REST API](/reference/api) is served at the bare `SERVER_DOMAIN`, and the SDK prepends a `/v1` version prefix to each endpoint path:
+The business REST API in [REST API](/reference/api) is served at the bare `SERVER_DOMAIN`, and the SDK prepends a `/v1` version prefix to each endpoint path:
 
 ```text
 https://bridge.developer.myhuaweicloud.com  +  /v1/tunnels
 = https://bridge.developer.myhuaweicloud.com/v1/tunnels
 ```
+
+The API Key validation endpoint `/v1/api-keys/check` is served separately from `NS_SERVER_DOMAIN`.
 
 ---
 

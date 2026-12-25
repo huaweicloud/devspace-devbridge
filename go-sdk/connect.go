@@ -6,10 +6,12 @@ package sdk
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -40,10 +42,8 @@ type Forwarding struct {
 	LocalIP    string // local listen address
 }
 
-// Connect starts the Connect connection service.
-//
-// This is a blocking call that returns when ctx is canceled or the connection is fully lost;
-// brief network interruptions are reconnected automatically.
+// Connect starts the Connect connection service. It blocks until ctx is canceled
+// or the connection is fully lost, reconnecting after brief network interruptions.
 func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 	if err := validateTunnelID(cfg.TunnelID); err != nil {
 		return err
@@ -75,27 +75,125 @@ func (d *Devbridge) Connect(ctx context.Context, cfg ConnectConfig) error {
 		ports:        cfg.Ports,
 	}
 
+	state := &connectRetryState{}
 	return d.reconnectLoop(ctx, func() (bool, error) {
 		return d.runConnectSession(ctx, params, factory, cfg.OnReady)
 	}, reconnectDecision{
-		// Gateway explicitly rejects (quota exceeded / tunnel not found): abort immediately, no retry.
-		shouldStop: func(err error) bool {
-			if gatewayRejectedError(err) {
-				d.logger.Debug("connection rejected by gateway", "tunnelID", cfg.TunnelID, "err", err)
-				return true
-			}
-			return false
-		},
+		shouldStop: d.connectAbortDecision(ctx, cfg.TunnelID, state, d.probeTunnelExists),
 		onReconnect: func(err error) {
+			// A Host-offline close, or a tunnel-not-found close that Connect
+			// retries because the tunnel is known to exist, usually means the
+			// gateway restarted and the Host has not registered yet.
+			if errors.Is(err, ErrHostOffline) ||
+				(errors.Is(err, ErrTunnelNotFound) && state.knowsTunnelExists()) {
+				d.statusln(i18n.T(i18n.MsgHostOfflineRetrying))
+				return
+			}
 			d.statusf(i18n.T(i18n.MsgReconnectingWithErr), err)
+		},
+		onConnected: func() {
+			state.everConnected = true
 		},
 	})
 }
 
-func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding)) (connected bool, err error) {
-	netConn, err := d.dialWebSocket(ctx, params.wsURL, params.sniHost, params.header, params.subprotocols, 5)
+// connectRetryState carries tunnel-existence evidence between reconnect
+// attempts. everConnected is set after a successful session; tunnelExists
+// caches a positive REST probe result made before the first connection.
+type connectRetryState struct {
+	everConnected bool
+	tunnelExists  bool
+}
+
+// knowsTunnelExists reports whether Connect has evidence that the tunnel exists.
+func (s *connectRetryState) knowsTunnelExists() bool {
+	return s.everConnected || s.tunnelExists
+}
+
+// connectAbortDecision returns the stop predicate for Connect retries.
+//
+// ErrHostOffline means the tunnel exists but its Host has not registered yet, so
+// it is always retried with the shared bounded backoff. ErrTunnelNotFound is
+// ambiguous on older gateways during a Host restart: if this process has
+// connected before, or a one-time existence probe confirms that the tunnel
+// exists, it is retried; otherwise Connect stops immediately (including when
+// the probe fails, so a broken REST path cannot cause a retry storm).
+func (d *Devbridge) connectAbortDecision(
+	ctx context.Context,
+	tunnelID string,
+	state *connectRetryState,
+	tunnelProbe func(context.Context, string) (bool, error),
+) func(error) bool {
+	return func(err error) bool {
+		if errors.Is(err, ErrHostOffline) {
+			d.logger.Debug("host offline, waiting for host registration", "tunnelID", tunnelID)
+			return false
+		}
+		if errors.Is(err, ErrTunnelNotFound) {
+			if state.knowsTunnelExists() {
+				d.logger.Debug("tunnel not found but tunnel is known to exist, retrying", "tunnelID", tunnelID)
+				return false
+			}
+			if tunnelProbe == nil {
+				d.logger.Debug("tunnel not found, no existence probe available", "tunnelID", tunnelID)
+				return true
+			}
+			exists, probeErr := tunnelProbe(ctx, tunnelID)
+			if probeErr != nil {
+				d.logger.Debug("tunnel existence probe failed, not retrying",
+					"tunnelID", tunnelID, "err", probeErr)
+				return true
+			}
+			if !exists {
+				d.logger.Debug("tunnel does not exist, not retrying", "tunnelID", tunnelID)
+				return true
+			}
+			state.tunnelExists = true
+			d.logger.Debug("tunnel exists, host may still be registering; retrying", "tunnelID", tunnelID)
+			return false
+		}
+		if gatewayRejectedError(err) {
+			d.logger.Debug("connection rejected by gateway", "tunnelID", tunnelID, "err", err)
+			return true
+		}
+		// Expired/invalid credentials cannot be fixed by retrying: abort immediately.
+		if errors.Is(err, ErrAuthFailed) {
+			d.logger.Debug("authentication failed, not retrying", "tunnelID", tunnelID, "err", err)
+			return true
+		}
+		return false
+	}
+}
+
+// tunnelNotFoundAPICode is the REST business code for a missing tunnel, kept in
+// sync with the CLI's TunnelNotFoundCode.
+const tunnelNotFoundAPICode = "10002"
+
+// probeTunnelExists checks through the REST API whether the tunnel still exists.
+// It reports (false, nil) only for the gateway's tunnel-not-found business error;
+// transport, server, auth, and missing-credential failures return an error so
+// Connect can stop conservatively.
+func (d *Devbridge) probeTunnelExists(ctx context.Context, tunnelID string) (bool, error) {
+	if d.api == nil || d.apiKey == "" {
+		return false, ErrMissingAPIKey
+	}
+	if _, err := d.ShowTunnel(ctx, tunnelID); err != nil {
+		if code, ok := IsAPIError(err); ok && code == tunnelNotFoundAPICode {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+// connectSSHSession dials the WebSocket and runs the SSH client handshake, returning
+// the live session (the caller must close it).
+func (d *Devbridge) connectSSHSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory,
+) (*ssh.ClientSession, error) {
+	netConn, err := d.dialWebSocket(ctx, params, wsMaxHandshakeRetries)
 	if err != nil {
-		return false, fmt.Errorf("WebSocket connection failed: %w", err)
+		return nil, fmt.Errorf("websocket connection failed: %w", err)
 	}
 
 	config := ssh.NewNoSecurityConfig()
@@ -104,23 +202,43 @@ func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams,
 
 	session := ssh.NewClientSession(config)
 	session.Trace = sshTraceFunc(d.logger)
-	defer func() { _ = session.Close() }()
 
 	pfs := tcp.GetPortForwardingService(&session.Session)
 	if pfs == nil {
-		_ = netConn.Close()
-		return false, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
+		if cerr := session.Close(); cerr != nil {
+			d.logger.Debug("ssh session close failed", "err", cerr)
+		}
+		closeConn(d, netConn)
+		return nil, fmt.Errorf(i18n.T(i18n.MsgPortForwardingUnavailable))
 	}
 	factory.reset()
 	pfs.ListenerFactory = factory
 
 	if err = session.Connect(ctx, netConn); err != nil {
+		if cerr := session.Close(); cerr != nil {
+			d.logger.Debug("ssh session close failed", "err", cerr)
+		}
 		err = parseSSHCloseError(err)
-		_ = netConn.Close()
-		return false, fmt.Errorf("SSH client connect failed: %w", err)
+		closeConn(d, netConn)
+		return nil, fmt.Errorf("SSH client connect failed: %w", err)
 	}
-	connected = true
+	return session, nil
+}
 
+func (d *Devbridge) runConnectSession(
+	ctx context.Context, params sessionParams, factory *listenerFactory, onReady func([]Forwarding),
+) (bool, error) {
+	session, err := d.connectSSHSession(ctx, params, factory)
+	if err != nil {
+		return false, err
+	}
+	defer func() {
+		if err := session.Close(); err != nil {
+			d.logger.Debug("ssh session close failed", "err", err)
+		}
+	}()
+	// The session is connected from here on; later failures still report
+	// connected=true so the reconnect loop keeps retrying with fresh state.
 	d.statusf(i18n.T(i18n.MsgConnectedToTunnel), params.tunnelID)
 
 	// Filter out the "all ports" sentinel value (-1). Such a tunnel can only be reached by URL for any port,
@@ -136,9 +254,9 @@ func (d *Devbridge) runConnectSession(ctx context.Context, params sessionParams,
 	}
 
 	if len(realPorts) > 0 {
-		factory.waitForForwardings(3 * time.Second)
+		factory.waitForForwardings(hostForwardingTimeout)
 	} else {
-		factory.waitForForwardings(2 * time.Second)
+		factory.waitForForwardings(connectForwardingTimeout)
 	}
 	factory.printForwardings()
 
@@ -169,7 +287,9 @@ type listenerFactory struct {
 	logger             *slog.Logger
 }
 
-func newListenerFactory(expectedCount int, localIP string, outputWriter io.Writer, logger *slog.Logger) *listenerFactory {
+func newListenerFactory(
+	expectedCount int, localIP string, outputWriter io.Writer, logger *slog.Logger,
+) *listenerFactory {
 	return &listenerFactory{
 		expectedCount: expectedCount,
 		allReceived:   make(chan struct{}),
@@ -217,9 +337,17 @@ func (f *listenerFactory) listenOnRandomPortLocked(remotePort, originalPort int)
 	actualPort := listener.Addr().(*net.TCPAddr).Port
 	f.portOverrides[remotePort] = actualPort
 	f.listeners = append(f.listeners, listener)
-	f.recordForwarding(actualPort, remotePort, fmt.Sprintf("Forwarding localhost: %s%d%s -> tunnel port: %s%d%s (port %s%d%s in use)\n",
+	f.recordForwarding(actualPort, remotePort, fmt.Sprintf(
+		"Forwarding localhost: %s%d%s -> tunnel port: %s%d%s (port %s%d%s in use)\n",
 		colorCyan, actualPort, colorReset, colorCyan, remotePort, colorReset, colorYellow, originalPort, colorReset))
 	return listener, nil
+}
+
+// closeConn closes conn on an error path, logging any close error at debug level.
+func closeConn(d *Devbridge, conn net.Conn) {
+	if err := conn.Close(); err != nil {
+		d.logger.Debug("conn close failed", "err", err)
+	}
 }
 
 // recordForwarding records a port mapping and wakes waiters. The caller must hold f.mu.
@@ -239,7 +367,7 @@ func (f *listenerFactory) recordForwarding(localPort, remotePort int, msg string
 func (f *listenerFactory) snapshotForwardings() []Forwarding {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return append([]Forwarding(nil), f.forwardings...)
+	return slices.Clone(f.forwardings)
 }
 
 func (f *listenerFactory) printForwardings() {
@@ -254,7 +382,9 @@ func (f *listenerFactory) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, l := range f.listeners {
-		_ = l.Close()
+		if err := l.Close(); err != nil {
+			f.logger.Debug("listener close failed", "err", err)
+		}
 	}
 	f.listeners = nil
 	f.pendingForwardings = nil

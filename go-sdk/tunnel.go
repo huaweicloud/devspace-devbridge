@@ -11,13 +11,21 @@ import (
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/i18n"
 )
 
-// REST API path patterns for tunnel management.
+// REST API version and tunnel path patterns.
 const (
-	tunnelsPath     = apiVersionPrefix + "/tunnels"
-	tunnelPath      = apiVersionPrefix + "/tunnels/%s"
-	tunnelTokenPath = apiVersionPrefix + "/tunnels/%s/token?scope=%s"
-	limitsPath      = apiVersionPrefix + "/limits"
+	apiVersionPrefix = "/v1"
+
+	minExpiration      = 1   // minimum tunnel expiration (hours)
+	maxExpirationHours = 720 // maximum tunnel expiration (hours, 30 days)
+	tunnelsPath        = apiVersionPrefix + "/tunnels"
+	tunnelPath         = apiVersionPrefix + "/tunnels/%s"
+	tunnelTokenPath    = apiVersionPrefix + "/tunnels/%s/token?scope=%s"
+	limitsPath         = apiVersionPrefix + "/limits"
 )
+
+// DefaultClusterID is the cluster used when creating new tunnels. It is a var
+// (not const) so builds can override it via ldflags.
+var DefaultClusterID = "devbridge-s2"
 
 // CreateTunnel creates a tunnel; a nil expiration uses the default 72-hour validity.
 func (d *Devbridge) CreateTunnel(ctx context.Context, name, description string, expiration *int) (*Tunnel, error) {
@@ -34,7 +42,7 @@ func (d *Devbridge) CreateTunnel(ctx context.Context, name, description string, 
 		ClusterID:   DefaultClusterID,
 	}
 	if expiration != nil {
-		if *expiration < 1 || *expiration > 720 {
+		if *expiration < minExpiration || *expiration > maxExpirationHours {
 			return nil, fmt.Errorf(i18n.T(i18n.MsgInvalidExpiration), *expiration)
 		}
 		req.Expiration = *expiration
@@ -69,7 +77,9 @@ func (d *Devbridge) ShowTunnel(ctx context.Context, tunnelID string) (*TunnelDet
 }
 
 // UpdateTunnel updates a tunnel; only non-nil fields are modified.
-func (d *Devbridge) UpdateTunnel(ctx context.Context, tunnelID string, name, description *string, expiration *int) error {
+func (d *Devbridge) UpdateTunnel(
+	ctx context.Context, tunnelID string, name, description *string, expiration *int,
+) error {
 	if err := validateTunnelID(tunnelID); err != nil {
 		return err
 	}
@@ -88,7 +98,7 @@ func (d *Devbridge) UpdateTunnel(ctx context.Context, tunnelID string, name, des
 		req.Description = description
 	}
 	if expiration != nil {
-		if *expiration < 1 || *expiration > 720 {
+		if *expiration < minExpiration || *expiration > maxExpirationHours {
 			return fmt.Errorf(i18n.T(i18n.MsgInvalidExpiration), *expiration)
 		}
 		req.Expiration = expiration
@@ -105,9 +115,7 @@ func (d *Devbridge) DeleteTunnel(ctx context.Context, tunnelID string) error {
 	return d.api.Delete(ctx, fmt.Sprintf(tunnelPath, tunnelID), nil)
 }
 
-// DeleteAllTunnels deletes all tunnels in the current workspace.
-//
-// Use with caution: this deletes every tunnel.
+// DeleteAllTunnels deletes every tunnel in the current workspace.
 func (d *Devbridge) DeleteAllTunnels(ctx context.Context) error {
 	return d.api.Delete(ctx, tunnelsPath, nil)
 }

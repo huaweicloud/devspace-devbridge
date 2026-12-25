@@ -2,7 +2,7 @@
 
 ## Overview
 
-DevBridge CLI v0.2.x supports two authentication methods:
+DevBridge CLI v0.2.x+ supports two authentication methods:
 
 1. **Interactive login** (recommended for personal development) — browser-based OAuth flow, credentials managed via the OS secure storage (falls back to a config file).
 2. **API Key authentication** (for automation environments) — fixed service account or automated task login.
@@ -22,15 +22,15 @@ The CLI opens a browser to complete identity authentication and saves the login 
 ### Method 2: API Key (Recommended for automation)
 
 ```bash
-devbridge auth login --api-key "$HW_API_KEY"
-```
-
-Or inject via environment variable — the CLI reads it automatically:
-
-```bash
+# Environment variable (for example, populated by a secrets manager)
 export HW_API_KEY="<your-api-key>"
 devbridge auth login
+
+# Or pipe the key through stdin
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
+
+`auth login` prefers `--api-key`, then `HW_API_KEY`, then non-terminal stdin. The `--api-key` flag still works for older scripts, but its value is visible in shell history and process argv; prefer the environment variable or stdin.
 
 > **Security note**: Never write a real API Key directly into commands, scripts, or pipeline definitions. Inject it through a protected environment variable or secret service.
 
@@ -64,19 +64,24 @@ Logging out clears CLI-saved credentials but does not delete created tunnels. Do
 
 ## Using API Key with Host / Connect
 
-`host` and `connect` support `--api-key` / `-k` to authenticate directly via API Key, skipping TunnelToken issuance:
+`host` and `connect` also read the API key from `HW_API_KEY` when no flag is supplied, so the key can stay out of argv:
 
 ```bash
-devbridge host <tunnelId> --api-key <key>
-devbridge connect <tunnelId> --api-key <key>
+export HW_API_KEY="<your-api-key>"
+devbridge host <tunnelId>
+devbridge connect <tunnelId>
 ```
+
+`--api-key` / `-k` remains available when direct API Key auth must skip TunnelToken issuance, but a value passed that way is visible in process argv and may be captured by shell history or logs. Avoid literal secrets in argv.
 
 Explicit JWT token mode (for integrating other clients, skips API calls):
 
 ```bash
-devbridge host <tunnelId> --token <jwt>
-devbridge connect <tunnelId> --token <jwt>
+devbridge host <tunnelId> --token "$DEVBRIDGE_TOKEN"
+devbridge connect <tunnelId> --token "$DEVBRIDGE_TOKEN"
 ```
+
+> JWT values are bearer credentials: inject them from a protected environment variable or secret manager, never hardcode them in scripts, logs, or shared configuration.
 
 `--token` mode skips token issuance and port lookup; ports are delivered by the gateway over the relay channel. The tunnel ID must be explicitly specified. Host tokens cannot be used for Connect, and Connect tokens cannot be used for Host.
 
@@ -94,7 +99,7 @@ DevBridge uses its own account/scenario model rather than Huawei Cloud IAM resou
 
 | Symptom | Likely Cause | Fix |
 |---------|-------------|-----|
-| `401 Unauthorized` / `token not found` | Invalid or missing API Key | `devbridge auth login --api-key "$HW_API_KEY"` with a valid key |
+| `401 Unauthorized` / `token not found` | Invalid or missing API Key | Inject a valid key via `HW_API_KEY` or stdin, then re-run `devbridge auth login` |
 | `403 Forbidden` | API Key deleted, expired, or insufficient for the scenario | Re-create an API Key (DevBridge scenario) at the management page |
 | Repeated login failures | Key revoked | Delete the old key at the management page and re-create |
 | Quota exceeded | Account at limits | `devbridge limits` to inspect; delete unused tunnels/resources |

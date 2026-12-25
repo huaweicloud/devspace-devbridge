@@ -1,12 +1,12 @@
 # Verification Method
 
-This document provides step-by-step verification procedures for DevBridge CLI (v0.2.x) installation, authentication, tunnel creation, port management, and host/connect functionality.
+This document provides step-by-step verification procedures for DevBridge CLI (v0.2.x+) installation, authentication, tunnel creation, port management, and host/connect functionality.
 
 ## Verification Checklist
 
 | # | Verification Item | Command | Expected Result |
 |---|------------------|---------|-----------------|
-| 1 | CLI installation (v0.2.x) | `devbridge version` | Displays version 0.2.x |
+| 1 | CLI installation (v0.2.x+) | `devbridge version` | Displays version 0.2.x or later (e.g. 1.0.0-release) |
 | 2 | Authentication | `devbridge auth status` | Shows logged-in status |
 | 3 | Tunnel creation | `devbridge create test-tunnel -e 1` | Returns tunnel ID |
 | 4 | Tunnel list | `devbridge list` | Shows test tunnel |
@@ -26,7 +26,7 @@ devbridge version
 **✅ Correct output:**
 
 ```text
-0.2.2-release
+1.0.0-release
 ```
 
 **❌ Incorrect output (not installed):**
@@ -41,7 +41,7 @@ command not found: devbridge
 0.1.x-...
 ```
 
-> v0.1.x clients can no longer connect after the 2026-09-20 domain switch. Upgrade to v0.2.x via the official installer (see [CLI Installation Guide](cli-installation-guide.md)).
+> v0.1.x clients can no longer connect after the 2026-09-20 domain switch. Upgrade to v0.2.x+ via the official installer (see [CLI Installation Guide](cli-installation-guide.md)).
 
 **If failed:**
 - Check if `~/.huawei/bin/devbridge` exists.
@@ -74,7 +74,9 @@ devbridge auth login
 
 # Automation: API Key login
 export HW_API_KEY="<your-api-key>"
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
+# Or pipe the key on stdin instead of exporting it:
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ## Step 3: Verify Tunnel Creation
@@ -95,7 +97,7 @@ Tunnel Expiration:    1 hours
 **If failed:**
 - Verify authentication status (Step 2).
 - Check quota: `devbridge limits`.
-- Check network connectivity: `devbridge ping <uri>`.
+- Check network connectivity with a bounded ping probe: `timeout 5 devbridge ping <uri>` (a healthy run is interrupted by `timeout`; network-level failures exit immediately with code 1).
 
 ## Step 4: Verify Tunnel List
 
@@ -155,10 +157,10 @@ devbridge limits
 
 ## Step 8: Verify Host
 
-Start a local service in one terminal:
+Start a local service in one terminal (bind to `0.0.0.0` so the Host/relay can reach it):
 
 ```bash
-python3 -m http.server 8080
+python3 -m http.server 8080 --bind 0.0.0.0
 ```
 
 Host the tunnel in another terminal:
@@ -179,6 +181,8 @@ Auto reconnect: enabled
 **Verification:**
 - Access the tunnel URL from a browser (behavior depends on the port's anonymous policy).
 - The URL should use the **new cluster domain** (e.g. `*.devbridge-s2.hwtunnel.com`), never the old `cn-north-4-bridge` domain.
+- `devbridge show <tunnelId>` should show the **Host Online Status** as Online while Host is running.
+- Confirm the local service listens on `0.0.0.0`, not `127.0.0.1` (see [Troubleshooting](troubleshooting.md)).
 
 ## Step 9: Verify Connect
 
@@ -205,10 +209,10 @@ Connect is running. Press Ctrl+C to stop.
 
 Stop Host and Connect processes with `Ctrl+C`.
 
-Delete the test tunnel:
+Delete the test tunnel (the wrapper asks for confirmation; answering `yes` is required; for approved automation pass `--yes` or set `DEVBRIDGE_YES=1`):
 
 ```bash
-devbridge delete <tunnelId>
+db_delete <tunnelId>
 ```
 
 **Expected output:**
@@ -256,7 +260,7 @@ echo "=== Step 7: Limits ==="
 devbridge limits
 
 echo "=== Step 10: Cleanup ==="
-devbridge delete "$TUNNEL_ID"
+db_delete "$TUNNEL_ID"
 
 echo "=== Verification Complete ==="
 ```

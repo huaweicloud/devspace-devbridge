@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -6,9 +10,9 @@ import (
 	"fmt"
 	"strconv"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/spf13/cobra"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
 var (
@@ -31,9 +35,7 @@ func validateProtocolLocal(protocol string) error {
 	return nil
 }
 
-// resolveAllowAnon resolves --allow-anonymous / --deny-anonymous into the
-// allow-anonymous boolean. It returns (nil, nil) when neither flag is set,
-// meaning "leave unchanged", and an error when both flags are set.
+// resolveAllowAnon returns nil when neither allow flag is set, and fails when both are.
 func resolveAllowAnon(cmd *cobra.Command) (*bool, error) {
 	allowSet := cmd.Flags().Changed("allow-anonymous")
 	denySet := cmd.Flags().Changed("deny-anonymous")
@@ -82,6 +84,7 @@ var portCreateCmd = &cobra.Command{
 			return fmt.Errorf(i18n.T(i18n.Msg.Port.AddFailed), portNumber, err)
 		}
 		fmt.Println(i18n.T(i18n.Msg.Port.PortCreated))
+		printPortChangeHint(tunnelID)
 		return nil
 	}),
 }
@@ -138,7 +141,7 @@ var portShowCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.TunnelID},
 			{i18n.T(i18n.Msg.Port.Port), strconv.Itoa(result.Port)},
 			{i18n.T(i18n.Msg.Port.Protocol), result.Protocol},
@@ -166,6 +169,7 @@ var portUpdateCmd = &cobra.Command{
 			return err
 		}
 		fmt.Println(i18n.T(i18n.Msg.Port.PortUpdated))
+		printPortChangeHint(tunnelID)
 		return nil
 	}),
 }
@@ -179,13 +183,24 @@ var portDeleteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if err := confirmOrAbort(cmd, "yes", fmt.Sprintf(i18n.T(i18n.Msg.Port.ConfirmDeletePort), portNumber, tunnelID)); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeletePort(context.Background(), tunnelID, portNumber); err != nil {
 			return fmt.Errorf(i18n.T(i18n.Msg.Port.DeleteFailed), portNumber, err)
 		}
+		// Do not report a silent success: a Host started with explicit ports
+		// does not pick this change up until it is restarted.
 		fmt.Printf(i18n.T(i18n.Msg.Port.DeleteSuccess), portNumber, tunnelID)
+		printPortChangeHint(tunnelID)
 		return nil
 	}),
+}
+
+// printPortChangeHint tells the user how a port change reaches a running Host.
+func printPortChangeHint(tunnelID string) {
+	fmt.Printf(i18n.T(i18n.Msg.Port.PortChangeHint)+"\n", tunnelID)
 }
 
 func init() {
@@ -204,6 +219,7 @@ func init() {
 	_ = portUpdateCmd.MarkFlagRequired("port-number")
 
 	portDeleteCmd.Flags().IntVarP(&portNumber, "port-number", "p", 0, i18n.T(i18n.Msg.Port.FlagPortNumber))
+	portDeleteCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Common.FlagYes))
 	_ = portDeleteCmd.MarkFlagRequired("port-number")
 
 	portCmd.AddCommand(portCreateCmd, portListCmd, portShowCmd, portUpdateCmd, portDeleteCmd)

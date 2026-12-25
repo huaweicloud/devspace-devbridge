@@ -1,30 +1,29 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
+// Package netutil contains network helpers such as tunnel connectivity probing.
 package netutil
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
 	"huawei.com/devbridge/internal/i18n"
 )
 
+// PingResult is the outcome of a single URI probe.
 type PingResult struct {
 	StatusText string
 	Latency    time.Duration
 	Err        error
 }
 
-// PingURI probes a URI and classifies the outcome into one of three layers:
-// tunneled-service/gateway answered (an HTTP status), the transport broke
-// (tunnel disconnected), or the request never reached the tunnel infrastructure
-// (no X-Served-By on a 4xx/5xx response). It no longer fakes "Bad Gateway" /
-// "Gateway Timeout" for transport failures, which were indistinguishable from a
-// real gateway 502/504.
-// pingClient is shared across ping probes. DisableKeepAlives closes each
-// connection after use so a long-running `devbridge ping` does not leak idle
-// TCP connections or transports.
+// pingClient disables keep-alives so a long-running ping does not leak idle connections.
 var pingClient = &http.Client{
 	Transport: &http.Transport{
 		Proxy:             http.ProxyFromEnvironment,
@@ -32,6 +31,7 @@ var pingClient = &http.Client{
 	},
 }
 
+// PingURI probes the URI with the given timeout and classifies the outcome.
 func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingResult {
 	result := &PingResult{}
 	start := time.Now()
@@ -54,7 +54,11 @@ func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingRes
 		result.StatusText = i18n.T(i18n.Msg.Ping.Disconnected)
 		return result
 	}
-	defer func() { _ = resp.Body.Close() }()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			slog.Debug("ping response body close failed", "err", err)
+		}
+	}()
 
 	if resp.StatusCode >= http.StatusBadRequest {
 		// No X-Served-By on an HTTP error: the request never reached the tunnel (likely blocked by firewall/LB/CDN).

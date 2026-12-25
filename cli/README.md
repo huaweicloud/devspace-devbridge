@@ -12,8 +12,8 @@ A CLI tool for Huawei Cloud DevStation remote tunnel port forwarding. It impleme
 - **Connect mode**: Connect to a tunnel on the remote gateway and create a local TCP Listener to forward ports
 - **Quota query**: View account quotas and usage (tunnel count, port count, bandwidth, traffic, connection count, etc.)
 - **Debugging tools**: Built-in HTTP echo service and URI ping probe for verifying tunnel connectivity
-- **Multiple authentication methods**: Supports Huawei Cloud SSO browser login, API Key command-line arguments, and environment variables
-- **Secure credential storage**: Prefers the system Keyring, falls back to a config file when unavailable
+- **Multiple authentication methods**: Supports Huawei Cloud SSO browser login plus API Key login via environment variable, stdin, or `--api-key`
+- **Secure credential storage**: Prefers the system Keyring with a short write retry; falls back to an owner-only (`0600`) local credentials file, cleans stale fallback copies after a keyring write, and clears both on logout
 - **Automatic reconnection on disconnect**: Host side uses exponential backoff with full-jitter retries; Connect side auto-reconnects up to 5 times; the SSH layer supports session resumption
 - **Direct token passing**: Host/Connect support passing a JWT directly, skipping API calls — suitable for offline or restricted environments
 - **Bilingual (Chinese/English)**: English by default, switchable via environment variable
@@ -91,8 +91,12 @@ Install directory: `~/.huawei/bin/`, config directory: `~/.huawei/devbridge/`
 # Huawei Cloud SSO browser login (default)
 devbridge auth login
 
-# Login with API Key
-devbridge auth login --api-key YOUR_API_KEY
+# Login with an API Key from a protected environment variable
+export HW_API_KEY=your_api_key
+devbridge auth login
+
+# Or pipe the key on stdin (also keeps it out of argv)
+printf '%s' "$HW_API_KEY" | devbridge auth login
 
 # View login status
 devbridge auth status
@@ -101,11 +105,10 @@ devbridge auth status
 devbridge auth logout
 ```
 
-You can also provide credentials via environment variables:
-
-```bash
-export HW_API_KEY=your_api_key
-```
+`auth login` honors API keys in this order: `--api-key` flag, `HW_API_KEY`
+environment variable, then piped stdin when stdin is not a terminal. Passing
+the key on the command line still works for backward compatibility, but it is
+visible in shell history and process arguments.
 
 ### Language Switching
 
@@ -213,7 +216,7 @@ devbridge connect <tunnel-id> -t <jwt-token>
 devbridge limits
 ```
 
-Output includes: reset time, traffic quota/used, active tunnel count, tunnel/port/Host count limits, tunnel bandwidth limit, per-port HTTP request rate limit, and per-port connection count limit.
+Output includes: reset time, traffic quota/used, active tunnel count, tunnel/port/Host count limits, tunnel bandwidth limit, per-port HTTP request rate limit, and concurrent connection limit per tunnel.
 
 ### Debugging Tools
 
@@ -326,13 +329,15 @@ devbridge [-v|--verbose]                      # Global debug log flag
 
 Config file path: `~/.huawei/devbridge/config.yaml` (directory permissions `0700`, file permissions `0600`)
 
+Fallback credential file path: `~/.huawei/devbridge/credentials` (directory permissions `0700`, file permissions `0600`). This file is used only when the system keyring is unavailable or a write fails, and is **not encrypted**; the CLI prints a one-time warning with its path. A successful keyring write removes this file.
+
 Stored contents:
 
-| Config item         | Description                    |
-| ------------------- | ------------------------------ |
-| `credentials`       | Credential info (api_key)      |
-| `user-info`         | User info (user_name, user_id) |
-| `default-tunnel-id` | Default tunnel ID              |
+| Config item         | Description                                                       |
+| ------------------- | ----------------------------------------------------------------- |
+| `user-info`         | User info (user_name, user_id)                                    |
+| `default-tunnel-id` | Default tunnel ID                                                 |
+| `credentials`       | Legacy fallback only; read for compatibility and cleaned on login |
 
 ## Architecture
 

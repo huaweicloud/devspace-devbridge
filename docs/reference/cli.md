@@ -24,12 +24,12 @@ description: A quick reference for the DevBridge CLI's authentication, tunnel, p
 
 ## Authentication
 
-| Command                                | Description                          |
-| -------------------------------------- | ------------------------------------ |
-| `devbridge auth login`                 | Interactive login (opens a browser). |
-| `devbridge auth login --api-key <key>` | Log in with an API key.              |
-| `devbridge auth status`                | View the current login status.       |
-| `devbridge auth logout`                | Clear local login credentials.       |
+| Command                                | Description                                                 |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `devbridge auth login`                 | Log in interactively, or with an API key from env or stdin. |
+| `devbridge auth login --api-key <key>` | Log in with an API key passed on the command line (legacy). |
+| `devbridge auth status`                | View the current login status.                              |
+| `devbridge auth logout`                | Clear local login credentials.                              |
 
 ### Login flags
 
@@ -37,7 +37,19 @@ description: A quick reference for the DevBridge CLI's authentication, tunnel, p
 | ----------- | ------------------------------------------------------ |
 | `--api-key` | API key; skip browser interaction and log in directly. |
 
-The CLI also reads the `HW_API_KEY` environment variable automatically.
+`auth login` takes an API key from the first available source, in this order:
+`--api-key`, the `HW_API_KEY` environment variable, then piped stdin. Stdin is
+only read when it is not a terminal. Prefer the environment variable or stdin:
+a key in `--api-key` is visible in shell history and process arguments.
+
+```bash
+# Environment variable
+export HW_API_KEY="<your-api-key>"
+devbridge auth login
+
+# Piped stdin (for example, from a secrets manager)
+printf '%s' "$HW_API_KEY" | devbridge auth login
+```
 
 ## Tunnels
 
@@ -54,14 +66,17 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 | `devbridge set <tunnelId>`              | Set the local default tunnel.                    |
 | `devbridge unset`                       | Clear the local default tunnel.                  |
 
+`delete` and `delete-all` ask for confirmation before deleting: in an interactive terminal the prompt declines by default and only `y`/`yes` proceeds; pass `--yes` / `-y` to skip it. In a non-interactive session without `--yes`, the command fails safely and nothing is deleted.
+
 ### Tunnel flags
 
-| Flag | Applies to                                     | Description                       |
-| ---- | ---------------------------------------------- | --------------------------------- |
-| `-n` | `update`                                       | Update the tunnel name.           |
-| `-d` | `create`, `update`, `host` without a tunnel ID | Set the tunnel description.       |
-| `-e` | `create`, `update`, `host` without a tunnel ID | Set the expiration, in hours.     |
-| `-s` | `token`                                        | Token scope: `host` or `connect`. |
+| Flag          | Applies to                                     | Description                       |
+| ------------- | ---------------------------------------------- | --------------------------------- |
+| `-n`          | `update`                                       | Update the tunnel name.           |
+| `-d`          | `create`, `update`, `host` without a tunnel ID | Set the tunnel description.       |
+| `-e`          | `create`, `update`, `host` without a tunnel ID | Set the expiration, in hours.     |
+| `-s`          | `token`                                        | Token scope: `host` or `connect`. |
+| `--yes`, `-y` | `delete`, `delete-all`                         | Skip the delete confirmation.     |
 
 ## Ports
 
@@ -73,6 +88,8 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 | `devbridge port update <tunnelId> -p <port>`                       | Update the anonymous-access policy. |
 | `devbridge port delete <tunnelId> -p <port>`                       | Delete a port.                      |
 
+`port delete` asks for confirmation before deleting, with the same behavior as `delete`: interactive terminals decline by default and only `y`/`yes` proceeds, `--yes` / `-y` skips the prompt, and a non-interactive session without `--yes` fails safely.
+
 ### Port flags
 
 | Flag                      | Description                                                                 |
@@ -81,29 +98,31 @@ The CLI also reads the `HW_API_KEY` environment variable automatically.
 | `--protocol`              | `http`, `https`, or `auto`. Available on creation only; defaults to `auto`. |
 | `--deny-anonymous`        | Deny anonymous access on create or update.                                  |
 | `-a`, `--allow-anonymous` | Allow anonymous access on create or update.                                 |
+| `--yes`, `-y`             | Skip the delete confirmation (`port delete`).                               |
 
 The current CLI doesn't support changing an existing port's protocol. Port commands don't support the `-d` description flag, and there's no bulk-delete command for ports.
 
 ## Host
 
-| Command                                                | Description                                            |
-| ------------------------------------------------------ | ------------------------------------------------------ |
-| `devbridge host <tunnelId>`                            | Host all the ports configured in an existing tunnel.   |
-| `devbridge host -p <port> -d <description> -e <hours>` | Create a tunnel and host its ports immediately.        |
-| `devbridge host <tunnelId> --token <jwt>`              | Host with an existing JWT token, skipping API calls.   |
-| `devbridge host <tunnelId> --api-key <key>`            | Authenticate with an API key, skipping token issuance. |
+| Command                                                | Description                                                             |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `devbridge host <tunnelId>`                            | Host all the ports configured in an existing tunnel.                    |
+| `devbridge host <tunnelId> -p <port>...`               | Set the tunnel's port list to these ports and host them in static mode. |
+| `devbridge host -p <port> -d <description> -e <hours>` | Create a tunnel and host its ports immediately.                         |
+| `devbridge host <tunnelId> --token <jwt>`              | Host with an existing JWT token, skipping API calls.                    |
+| `devbridge host <tunnelId> --api-key <key>`            | Authenticate with an API key, skipping token issuance.                  |
 
 Host is a long-running foreground command. `-d` and `-e` apply to the new tunnel only when Host creates one at the same time.
 
 ### Host flags
 
-| Flag                  | Description                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `-p`, `--ports`       | Local port number(s); can pass multiple. Used only when creating a temporary tunnel. |
-| `-d`, `--description` | Description of the new tunnel.                                                       |
-| `-e`, `--expiration`  | Expiration of the new tunnel, in hours.                                              |
-| `-t`, `--token`       | Provide a JWT token directly, skipping token issuance and port lookup.               |
-| `-k`, `--api-key`     | Authenticate with an API key, skipping token issuance, via `X-API-Key`.              |
+| Flag                  | Description                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p`, `--ports`       | Local port number(s), repeatable. With a tunnel ID, replaces the tunnel's configured ports with the listed ports (static mode); without a tunnel ID, creates a temporary tunnel with those ports. |
+| `-d`, `--description` | Description of the new tunnel.                                                                                                                                                                    |
+| `-e`, `--expiration`  | Expiration of the new tunnel, in hours.                                                                                                                                                           |
+| `-t`, `--token`       | Provide a JWT token directly, skipping token issuance and port lookup.                                                                                                                            |
+| `-k`, `--api-key`     | Authenticate with an API key, skipping token issuance, via `X-API-Key`.                                                                                                                           |
 
 ## Connect
 
@@ -134,7 +153,9 @@ The output includes:
 - limits on the number of tunnels, ports, and Hosts
 - tunnel bandwidth limit
 - per-port HTTP request-rate limit
-- per-port connection limit
+- concurrent connections per tunnel
+
+`limits` is an account-level view and does not include per-tunnel Host status. To check whether a specific tunnel currently has a Host, use `devbridge show <tunnelId>`, which reports the **Host Online Status** field.
 
 ## Debug tools
 
@@ -152,10 +173,19 @@ Starts an HTTP echo service for verifying that the tunnel link works.
 
 Sends HTTP ping probes to a URI to check the connectivity and latency of a tunnel URL.
 
-| Command                       | Description                                     |
-| ----------------------------- | ----------------------------------------------- |
-| `devbridge ping <uri>`        | Probe a URI with a default interval of 1000 ms. |
-| `devbridge ping <uri> -i 500` | Specify the probe interval in milliseconds.     |
+By default `ping` keeps probing until interrupted with `Ctrl+C` / SIGTERM and
+exits with code `0` (aligned with `devtunnel ping`). A 4xx/5xx response from
+the tunneled service itself is treated as a normal response and probing
+continues; a transport-level failure (tunnel disconnected, gateway error, or
+the request not reaching the tunnel service) prints the error line and exits
+immediately with code `1`.
+
+| Command                       | Description                                                               |
+| ----------------------------- | ------------------------------------------------------------------------- |
+| `devbridge ping <uri>`        | Probe continuously until interrupted or failed, default 1000 ms interval. |
+| `devbridge ping <uri> -i 500` | Specify the probe interval in milliseconds.                               |
+
+Configuration errors such as an invalid URI or a non-positive interval exit with a non-zero code.
 
 Examples:
 

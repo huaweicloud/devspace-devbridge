@@ -11,8 +11,8 @@
 #   7. API Key 加密存储（AES-256-GCM + PBKDF2-SHA256，密钥从机器 UUID 派生）
 #
 # 用法：
-#   .\setup-devbridge-ssh.ps1 -ApiKey <YOUR_API_KEY>
-#   $env:HW_API_KEY="<key>"; .\setup-devbridge-ssh.ps1
+#   .\setup-devbridge-ssh.ps1 -ApiKey <YOUR_API_KEY>   # 会进入 PowerShell 历史，不推荐
+#   $env:HW_API_KEY="<key>"; .\setup-devbridge-ssh.ps1  # 推荐：密钥不进 argv/历史
 #   .\setup-devbridge-ssh.ps1    # 交互式输入 API Key
 #=============================================================================
 [CmdletBinding()]
@@ -335,6 +335,18 @@ if ($dbCmd -and (& $dbCmd.Source version 2>$null)) {
 
 function db { & $DevbridgeBin @args }
 
+# 通过环境变量把 API Key 交给 CLI，避免进入进程 argv；探测旧版 CLI 帮助文本后保留回退。
+function Invoke-DbLogin([string]$Key) {
+    $help = (db auth login --help 2>&1 | Out-String)
+    if ($help -match "HW_API_KEY") {
+        $env:HW_API_KEY = $Key
+        try { db auth login } finally { Remove-Item Env:HW_API_KEY -ErrorAction SilentlyContinue }
+        return
+    }
+    Log-Warn "当前 CLI 不支持从环境变量读取 API Key，回退 --api-key（密钥会短暂出现在进程参数中，建议升级 CLI）"
+    db auth login --api-key $Key
+}
+
 # ========== Step 2.5: 安装 OpenSSH Server ==========
 Log-Step "2.5/7 安装 OpenSSH Server（Windows 内置 SSH）"
 $sshdService = Get-Service sshd -ErrorAction SilentlyContinue
@@ -505,12 +517,12 @@ if ($keyChanged -and $oldTunnelId) {
 if ($alreadyLoggedIn -and $keyChanged) {
     Log-Info "检测到 API Key 变更，切换账号..."
     db auth logout 2>$null
-    db auth login --api-key $ApiKey
+    Invoke-DbLogin $ApiKey
 } elseif ($alreadyLoggedIn -and -not $keyChanged) {
     Log-Info "已登录且 key 未变，跳过登录"
 } else {
     Log-Info "使用 API Key 登录..."
-    db auth login --api-key $ApiKey
+    Invoke-DbLogin $ApiKey
 }
 
 $authOutput = db auth status 2>&1 | Out-String
@@ -666,6 +678,18 @@ function Decrypt-Secret(`$enc) {
 }
 function db { & `$DevbridgeBin @args }
 
+# 通过环境变量把 API Key 交给 CLI（旧版 CLI 回退 --api-key）。
+function Invoke-DbLogin([string]`$Key) {
+    `$help = (db auth login --help 2>&1 | Out-String)
+    if (`$help -match "HW_API_KEY") {
+        `$env:HW_API_KEY = `$Key
+        try { db auth login 2>`$null } finally { Remove-Item Env:HW_API_KEY -ErrorAction SilentlyContinue }
+        return
+    }
+    Write-Host "`$LogPrefix 当前 CLI 不支持从环境变量读取 API Key，回退 --api-key（建议升级 CLI）"
+    db auth login --api-key `$Key 2>`$null
+}
+
 # ---------- 加载配置 ----------
 if (-not (Test-Path `$ConfigFile)) {
     Write-Error "`$LogPrefix 配置文件不存在: `$ConfigFile"; exit 1
@@ -698,7 +722,7 @@ Write-Host "`$LogPrefix 检查登录状态..."
 if (`$authOut -match "not logged in|未登录") {
     Write-Host "`$LogPrefix 登录已过期，用 API Key 重新登录..."
     if (-not `$ApiKey) { Write-Error "`$LogPrefix 无 API Key"; exit 1 }
-    db auth login --api-key `$ApiKey 2>`$null
+    Invoke-DbLogin `$ApiKey
     if (`$LASTEXITCODE -ne 0) { Write-Error "`$LogPrefix API Key 登录失败"; exit 1 }
     Write-Host "`$LogPrefix 重新登录成功"
 } else {

@@ -72,7 +72,11 @@ Skill 会在首次使用时自动完成以下准备工作：
 自动化环境建议使用 API Key 认证，避免交互登录：
 
 ```bash
-devbridge auth login --api-key "$HW_API_KEY"
+export HW_API_KEY="<your-api-key>"
+devbridge auth login
+
+# 或通过 stdin 传入，避免进入 argv
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ## 使用示例

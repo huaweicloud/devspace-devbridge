@@ -26,6 +26,11 @@ import (
 
 const (
 	subprotocolDevBridge = "devbridge-v1"
+
+	// Dial timing: handshake timeout, retry backoff base and cap.
+	dialHandshakeTimeout = 30 * time.Second
+	dialRetryBaseDelay   = 1 * time.Second
+	dialRetryMaxDelay    = 30 * time.Second
 	relayChannelType     = "relay"
 
 	// Application close codes (RFC 6455 private range 4000-4999) sent by the
@@ -34,6 +39,7 @@ const (
 	closeCodeQuotaExceeded  websocket.StatusCode = 4001
 	closeCodeTunnelNotFound websocket.StatusCode = 4002
 	closeCodeDuplicateHost  websocket.StatusCode = 4003
+	closeCodeHostOffline    websocket.StatusCode = 4004
 
 	// ANSI color codes for user-facing terminal output
 	colorCyan   = "\033[36m"
@@ -41,9 +47,7 @@ const (
 	colorReset  = "\033[0m"
 )
 
-// sessionParams bundles the inputs shared by a host/connect session: the
-// WebSocket dial target and handshake, plus the tunnel and ports context.
-// Grouping them avoids an unwieldy per-session function signature.
+// sessionParams bundles the inputs shared by a host/connect session.
 type sessionParams struct {
 	wsURL        string
 	sniHost      string
@@ -53,11 +57,8 @@ type sessionParams struct {
 	ports        []int
 }
 
-// buildWSHeader builds the WebSocket handshake header.
-//
-// Authentication is exclusive:
-//   - JWT: passed via Sec-WebSocket-Protocol
-//   - API Key: passed via the X-API-Key header
+// buildWSHeader builds the WebSocket handshake header, authenticating exclusively
+// with jwtToken (Sec-WebSocket-Protocol) or apiKey (X-API-Key).
 func buildWSHeader(jwtToken, apiKey string, extra http.Header) (http.Header, []string) {
 	header := http.Header{}
 	subprotocols := []string{subprotocolDevBridge}
@@ -76,14 +77,16 @@ func buildWSHeader(jwtToken, apiKey string, extra http.Header) (http.Header, []s
 }
 
 // dialWebSocket establishes a WebSocket connection, converts it to a net.Conn, and retries with backoff.
-func (d *Devbridge) dialWebSocket(ctx context.Context, wsURL, sniHost string, header http.Header, subprotocols []string, maxRetries int) (net.Conn, error) {
-	dialCtx, dialCancel := context.WithTimeout(ctx, 30*time.Second)
+func (d *Devbridge) dialWebSocket(
+	ctx context.Context, params sessionParams, maxRetries int,
+) (net.Conn, error) {
+	dialCtx, dialCancel := context.WithTimeout(ctx, dialHandshakeTimeout)
 	defer dialCancel()
 
-	conn, err := d.dialWithRetry(dialCtx, wsURL, &websocket.DialOptions{
-		HTTPClient:   d.getWSHTTPClient(sniHost),
-		HTTPHeader:   header,
-		Subprotocols: subprotocols,
+	conn, err := d.dialWithRetry(dialCtx, params.wsURL, &websocket.DialOptions{
+		HTTPClient:   d.getWSHTTPClient(params.sniHost),
+		HTTPHeader:   params.header,
+		Subprotocols: params.subprotocols,
 	}, maxRetries)
 	if err != nil {
 		return nil, err
@@ -91,8 +94,7 @@ func (d *Devbridge) dialWebSocket(ctx context.Context, wsURL, sniHost string, he
 	return websocket.NetConn(ctx, conn, websocket.MessageBinary), nil
 }
 
-// getWSHTTPClient returns the HTTP client used for the WebSocket handshake.
-// Key detail: DialContext is overridden to dial the gateway address, with TLS SNI set to sniHost.
+// getWSHTTPClient returns the handshake HTTP client, dialing the gateway with TLS SNI sniHost.
 func (d *Devbridge) getWSHTTPClient(sniHost string) *http.Client {
 	dialer := &net.Dialer{}
 	return &http.Client{
@@ -110,11 +112,85 @@ func (d *Devbridge) getWSHTTPClient(sniHost string) *http.Client {
 	}
 }
 
-// dialWithRetry dials the WebSocket with exponential backoff and retries.
-func (d *Devbridge) dialWithRetry(ctx context.Context, url string, opts *websocket.DialOptions, maxRetries int) (*websocket.Conn, error) {
-	const baseDelay = 1 * time.Second
-	const maxDelay = 30 * time.Second
+// terminalDialStatus maps a non-retriable handshake status to its typed error,
+// consuming the response body; retriable statuses return nil.
+func (d *Devbridge) terminalDialStatus(resp *http.Response) error {
+	if resp == nil {
+		return nil
+	}
+	switch resp.StatusCode {
+	case http.StatusConflict:
+		// 409 Conflict: this tunnel already has a host
+		closeRespBody(resp)
+		return ErrDuplicateHost
+	case http.StatusUnauthorized, http.StatusForbidden:
+		// 401/403: expired or invalid credentials. Terminal — retrying cannot
+		// fix the token.
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			d.logger.Debug("dial auth-error body read failed", "err", err)
+		}
+		closeRespBody(resp)
+		return &AuthFailedError{StatusCode: resp.StatusCode, Message: gatewayMessage(body)}
+	case http.StatusUpgradeRequired:
+		// 426: CLI version below the gateway minimum. Terminal — retrying
+		// does not change the version.
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			d.logger.Debug("dial upgrade-error body read failed", "err", err)
+		}
+		closeRespBody(resp)
+		return &UpgradeRequiredError{Message: gatewayMessage(body)}
+	default:
+		// Retryable status (or transport error): fall through to the retry loop.
+	}
+	return nil
+}
 
+// closeRespBody closes the dial response body, ignoring any close error.
+func closeRespBody(resp *http.Response) {
+	_ = resp.Body.Close()
+}
+
+// noteDialAttempt reports a 429 gateway reason on the first attempt; otherwise it
+// logs the generic retrying notice.
+func (d *Devbridge) noteDialAttempt(resp *http.Response, attempt int) (error, bool) {
+	if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			d.logger.Debug("dial 429 body read failed", "err", err)
+		}
+		closeRespBody(resp)
+		reason := strings.TrimSpace(string(body))
+		if attempt == 0 {
+			d.statusf(i18n.T(i18n.MsgGatewayRejected), reason)
+		}
+		return fmt.Errorf(i18n.T(i18n.MsgGatewayRejected429), reason), true
+	}
+	if attempt == 0 {
+		d.statusln(i18n.T(i18n.MsgConnectionFailedRetrying))
+	}
+	return nil, false
+}
+
+// sleepBeforeRetry waits for the jittered exponential backoff, stopping the timer
+// on ctx cancellation.
+func sleepBeforeRetry(ctx context.Context, attempt int) error {
+	delay := min(dialRetryBaseDelay*time.Duration(1<<uint(attempt)), dialRetryMaxDelay)
+	jittered := time.Duration(rand.Int64N(int64(delay)))
+	timer := time.NewTimer(jittered)
+	select {
+	case <-ctx.Done():
+		timer.Stop()
+		return ctx.Err()
+	case <-timer.C:
+	}
+	return nil
+}
+
+func (d *Devbridge) dialWithRetry(
+	ctx context.Context, url string, opts *websocket.DialOptions, maxRetries int,
+) (*websocket.Conn, error) {
 	var lastErr error
 	var lastResp *http.Response
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -131,50 +207,20 @@ func (d *Devbridge) dialWithRetry(ctx context.Context, url string, opts *websock
 			lastResp = resp
 		}
 
-		// 409 Conflict: this tunnel already has a host
-		if resp != nil && resp.StatusCode == http.StatusConflict {
-			_ = resp.Body.Close()
-			return nil, ErrDuplicateHost
+		if terminal := d.terminalDialStatus(resp); terminal != nil {
+			return nil, terminal
 		}
 
-		// 426 Upgrade Required: CLI version below the gateway minimum.
-		// Terminal — retrying does not change the version, so return a clear
-		// error immediately instead of entering the retry loop.
-		if resp != nil && resp.StatusCode == http.StatusUpgradeRequired {
-			body, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			return nil, &UpgradeRequiredError{Message: gatewayMessage(body)}
-		}
-
-		// 429 Too Many Requests: rate limited
-		// Kept for future handshake throttling; today 429 only comes from the visitor HTTP path.
-		if resp != nil && resp.StatusCode == http.StatusTooManyRequests {
-			body, _ := io.ReadAll(resp.Body)
-			_ = resp.Body.Close()
-			reason := strings.TrimSpace(string(body))
-			if attempt == 0 {
-				d.statusf(i18n.T(i18n.MsgGatewayRejected), reason)
-			}
-			lastErr = fmt.Errorf(i18n.T(i18n.MsgGatewayRejected429), reason)
-		} else if attempt == 0 {
-			d.statusln(i18n.T(i18n.MsgConnectionFailedRetrying))
+		if replaced, ok := d.noteDialAttempt(resp, attempt); ok {
+			lastErr = replaced
 		}
 
 		if attempt == maxRetries {
 			break
 		}
 
-		// exponential backoff + random jitter
-		delay := min(baseDelay*time.Duration(1<<uint(attempt)), maxDelay)
-		jittered := time.Duration(rand.Int64N(int64(delay)))
-
-		d.logger.Debug("WebSocket dial retry",
-			"attempt", attempt+1, "retryAfter", jittered, "err", lastErr)
-
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf(i18n.T(i18n.MsgDialCancelled), ctx.Err())
-		case <-time.After(jittered):
+		if err := sleepBeforeRetry(ctx, attempt); err != nil {
+			return nil, fmt.Errorf(i18n.T(i18n.MsgDialCancelled), err)
 		}
 	}
 	finalErr := lastErr
@@ -185,8 +231,7 @@ func (d *Devbridge) dialWithRetry(ctx context.Context, url string, opts *websock
 }
 
 // respMetaSuffix returns a user-facing origin suffix for a failed handshake
-// response, or the empty string when the response never reached the gateway (no
-// X-Served-By header). A nil response has no headers and also yields "".
+// response, or "" when there is no response or X-Served-By header.
 func respMetaSuffix(resp *http.Response) string {
 	if resp == nil || resp.Header.Get("X-Served-By") == "" {
 		return ""
@@ -195,8 +240,7 @@ func respMetaSuffix(resp *http.Response) string {
 		resp.Header.Get("X-Served-By"), resp.Header.Get("X-Request-Id"))
 }
 
-// sshTraceFunc returns a trace function that logs SSH protocol events: errors
-// at error level, everything else at debug level.
+// sshTraceFunc logs SSH errors at error level and other protocol events at debug.
 func sshTraceFunc(logger *slog.Logger) ssh.TraceFunc {
 	if logger == nil {
 		return nil
@@ -212,11 +256,8 @@ func sshTraceFunc(logger *slog.Logger) ssh.TraceFunc {
 	}
 }
 
-// parseSSHCloseError extracts a typed business error from a WebSocket close
-// error. Two wire formats are recognised:
-//   - application close codes 4001/4002/4003 (designed protocol)
-//   - close code 1008 (StatusPolicyViolation) carrying a reason text, which is
-//     what the gateway currently sends before the application codes land
+// parseSSHCloseError extracts a typed business error from a WebSocket close error,
+// recognizing application close codes 4001-4004 and code 1008 policy violations.
 func parseSSHCloseError(err error) error {
 	var ce websocket.CloseError
 	if !errors.As(err, &ce) {
@@ -224,36 +265,83 @@ func parseSSHCloseError(err error) error {
 	}
 	switch ce.Code {
 	case closeCodeQuotaExceeded:
+		if delay, ok := parseRetryAfter(ce.Reason); ok {
+			return &QuotaExceededError{RetryAfter: delay, Reason: ce.Reason}
+		}
 		return ErrQuotaExceeded
 	case closeCodeTunnelNotFound:
 		return ErrTunnelNotFound
 	case closeCodeDuplicateHost:
 		return ErrDuplicateHost
+	case closeCodeHostOffline:
+		return ErrHostOffline
 	case websocket.StatusPolicyViolation:
-		switch ce.Reason {
-		case "account quota exceeded":
-			return ErrQuotaExceeded
-		case "tunnel not found":
-			return ErrTunnelNotFound
-		case "tunnel already registered":
-			return ErrDuplicateHost
-		// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops.
-		case "too many concurrent connections":
-			return ErrQuotaExceeded
-		}
+		return parsePolicyViolationReason(err, ce.Reason)
+	default: // unknown close code: keep the raw close error
 	}
 	return err
 }
 
-// gatewayMessage extracts the human-readable message from a gateway rejection
-// body (e.g. {"code":"42600","message":"CLI version ... please upgrade"}),
-// falling back to the raw body when the JSON shape is absent or empty.
+// parsePolicyViolationReason maps a 1008 close reason to its typed error, keeping the raw error when unknown.
+func parsePolicyViolationReason(err error, reason string) error {
+	normalized := strings.ToLower(strings.TrimSpace(reason))
+	switch {
+	case normalized == "account quota exceeded":
+		if delay, ok := parseRetryAfter(reason); ok {
+			return &QuotaExceededError{RetryAfter: delay, Reason: reason}
+		}
+		return ErrQuotaExceeded
+	case normalized == "tunnel not found":
+		return ErrTunnelNotFound
+	case normalized == "host offline":
+		return ErrHostOffline
+	case normalized == "tunnel already registered":
+		return ErrDuplicateHost
+	// Old gateways use 1008+reason for concurrency overflow; treat it as a quota rejection so reconnectLoop stops,
+	// and honor a trailing "retry after Ns" hint when present.
+	case strings.HasPrefix(normalized, "too many concurrent connections"):
+		if delay, ok := parseRetryAfter(reason); ok {
+			return &QuotaExceededError{RetryAfter: delay, Reason: reason}
+		}
+		return ErrQuotaExceeded
+	default: // unknown reason: keep the raw close error
+	}
+	return err
+}
+
+// parseRetryAfter extracts a positive retry duration from a close reason like "retry after 1s".
+func parseRetryAfter(reason string) (time.Duration, bool) {
+	lower := strings.ToLower(strings.TrimSpace(reason))
+	_, rest, ok := strings.Cut(lower, "retry after")
+	if !ok {
+		return 0, false
+	}
+	rest = strings.TrimSpace(rest)
+	if end := strings.IndexAny(rest, " \t,;("); end >= 0 {
+		rest = rest[:end]
+	}
+	rest = strings.TrimRight(rest, ".,;:!?)]}")
+	delay, err := time.ParseDuration(rest)
+	if err != nil || delay <= 0 {
+		return 0, false
+	}
+	return delay, true
+}
+
+// gatewayMessage extracts message or error from a gateway rejection body, falling
+// back to the raw body.
 func gatewayMessage(body []byte) string {
 	var b struct {
 		Message string `json:"message"`
+		Error   string `json:"error"`
 	}
-	if json.Unmarshal(body, &b) == nil && strings.TrimSpace(b.Message) != "" {
-		return b.Message
+	if json.Unmarshal(body, &b) == nil {
+		if msg := strings.TrimSpace(b.Message); msg != "" {
+			return msg
+		}
+		if msg := strings.TrimSpace(b.Error); msg != "" {
+			return msg
+		}
 	}
 	return strings.TrimSpace(string(body))
 }

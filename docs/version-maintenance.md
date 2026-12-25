@@ -17,6 +17,7 @@ This page describes the support status of each DevBridge CLI client version. The
 
 | Version       | Status    |
 | ------------- | --------- |
+| 1.0.0-release | Supported |
 | 0.3.0-release | Supported |
 | 0.2.2-release | Supported |
 | 0.2.1-release | EOS       |
