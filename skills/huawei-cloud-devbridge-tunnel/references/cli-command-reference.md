@@ -1,12 +1,14 @@
 # DevBridge CLI Command Reference
 
-This document provides a complete reference for all DevBridge CLI commands (v0.2.x), including command structure, flags, and usage examples. Use this as a lookup when constructing DevBridge commands.
+This document provides a complete reference for all DevBridge CLI commands (v0.2.x+), including command structure, flags, and usage examples. Use this as a lookup when constructing DevBridge commands.
 
 ## Command Structure
 
 ```
 devbridge [command] [subcommand] [flags]
 ```
+
+> **Tunnel ID format** (`<tunnelId>`): exactly 8 characters, lowercase letters and digits `2`–`7` (e.g. `abcd2345`), as returned by `create` / `list`.
 
 ## Global Flags
 
@@ -29,8 +31,8 @@ Log in to DevBridge.
 # Interactive login (browser)
 devbridge auth login
 
-# API Key login
-devbridge auth login --api-key <key>
+# API Key login (read the secret from the environment, not a literal argv value)
+devbridge auth login --api-key "$HW_API_KEY"
 
 # API Key via environment variable
 export HW_API_KEY="<your-api-key>"
@@ -42,6 +44,8 @@ devbridge auth login
 | `--api-key` | API Key | No (alternative to interactive) |
 
 > **v0.2.x change**: AK/SK login (`--access-key`, `--secret-key`, `--security-token`) has been removed. Use API Key or interactive login. API Keys are managed at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
+
+> **Headless / container environments**: when `devbridge auth login` detects no graphical session (or the login callback times out), it skips/handles browser login with guidance to use an API Key instead; use `devbridge auth login --api-key "$HW_API_KEY"` there.
 
 #### `devbridge auth status`
 
@@ -130,7 +134,7 @@ Display detailed information about a specific tunnel.
 devbridge show <tunnelId>
 ```
 
-Includes tunnel ID, name, description, expiration, Host/Connect connection counts, and upload/download traffic statistics.
+Includes tunnel ID, name, description, expiration, **Host Online Status** (whether any Host is connected), Host/Connect connection counts, and upload/download traffic statistics.
 
 ---
 
@@ -151,7 +155,7 @@ devbridge update <tunnelId> [flags]
 **Example:**
 
 ```bash
-devbridge update abc123 -n new-name -d "Updated description" -e 48
+devbridge update abcd2345 -n new-name -d "Updated description" -e 48
 ```
 
 ---
@@ -161,16 +165,20 @@ devbridge update abc123 -n new-name -d "Updated description" -e 48
 Delete a tunnel and all its ports.
 
 ```bash
-devbridge delete <tunnelId>
+devbridge delete <tunnelId> [--yes]
 ```
+
+The command asks for confirmation before deleting: in an interactive terminal only `y`/`yes` proceeds (any other answer, including an empty line, aborts); `--yes` / `-y` skips the prompt; in a non-interactive environment without `--yes`, it fails safely and deletes nothing.
 
 ### `delete-all` — Delete All Tunnels
 
 Delete all tunnels in the current workspace.
 
 ```bash
-devbridge delete-all
+devbridge delete-all [--yes]
 ```
+
+Uses the same confirmation behavior as `delete`; the skill's `db_delete_all` wrapper additionally requires typing the phrase `delete-all`.
 
 ---
 
@@ -195,13 +203,13 @@ devbridge port create <tunnelId> [flags]
 
 ```bash
 # Deny anonymous access (default)
-devbridge port create abc123 -p 8080 --protocol http
+devbridge port create abcd2345 -p 8080 --protocol http
 
 # Allow anonymous access
-devbridge port create abc123 -p 8080 --protocol http -a
+devbridge port create abcd2345 -p 8080 --protocol http -a
 
 # Default auto protocol
-devbridge port create abc123 -p 3000
+devbridge port create abcd2345 -p 3000
 ```
 
 #### `devbridge port list`
@@ -238,8 +246,10 @@ devbridge port update <tunnelId> -p <portNumber> [flags]
 Remove a port from a tunnel.
 
 ```bash
-devbridge port delete <tunnelId> -p <portNumber>
+devbridge port delete <tunnelId> -p <portNumber> [--yes]
 ```
+
+Asks for confirmation before deleting: interactive `y`/`yes` proceeds; `--yes` / `-y` skips the prompt; a non-interactive environment without `--yes` fails safely and deletes nothing.
 
 ---
 
@@ -263,14 +273,16 @@ devbridge host <tunnelId> [flags]
 
 ```bash
 # Host all ports of an existing tunnel
-devbridge host abc123
+devbridge host abcd2345
 
 # Create a temporary tunnel and host port 8080 immediately (expires in 8h)
 devbridge host -p 8080 -d "隧道描述" -e 8
 
-# Host with API Key auth
-devbridge host abc123 --api-key <key>
+# Host with API Key auth (environment variable; argv is visible to local processes)
+devbridge host abcd2345 --api-key "$HW_API_KEY"
 ```
+
+**Port changes while Host is running:** in dynamic port mode (`devbridge host <tunnelId>` without `-p`), the running Host refreshes the tunnel's port list automatically (about once per second), so ports added with `port create` / removed with `port delete` become effective without restarting Host. Static port mode (`-p <ports>`, or fixed ports from `--token`) forwards only the ports given at startup; restart Host after changing them — the CLI prints a hint with the restart command.
 
 **Output:**
 
@@ -299,14 +311,14 @@ devbridge connect <tunnelId> [flags]
 **Example:**
 
 ```bash
-devbridge connect abc123
-devbridge connect abc123 --api-key <key>
+devbridge connect abcd2345
+devbridge connect abcd2345 --api-key "$HW_API_KEY"
 ```
 
 **Output:**
 
 ```text
-Connecting to tunnel abc123...
+Connecting to tunnel abcd2345...
 Forwarding localhost:8080 -> tunnel port: 8080
 ```
 
@@ -314,7 +326,7 @@ Forwarding localhost:8080 -> tunnel port: 8080
 
 ### `token` — Issue Tunnel Token
 
-Issue an access token for a tunnel.
+Issue a scoped tunnel token (Host or Connect) for a tunnel. Store the returned token in a secret manager or environment variable, not in argv or logs.
 
 ```bash
 devbridge token <tunnelId> [flags]
@@ -327,8 +339,8 @@ devbridge token <tunnelId> [flags]
 **Example:**
 
 ```bash
-devbridge token abc123 -s host
-devbridge token abc123 -s connect
+devbridge token abcd2345 -s host
+devbridge token abcd2345 -s connect
 ```
 
 ---
@@ -342,6 +354,8 @@ devbridge limits
 ```
 
 Output includes reset time, traffic quota/usage, active tunnel count, limits for tunnels/ports/Host, tunnel bandwidth, single-port HTTP request rate, single-port connection count.
+
+`limits` is an account-level view and does not include per-tunnel Host state; use `devbridge show <tunnelId>` and its **Host Online Status** field to check whether a specific tunnel currently has a Host.
 
 ---
 
@@ -362,7 +376,7 @@ devbridge echo [flags]
 
 ### `ping` — Connectivity Test
 
-Send HTTP ping to a URI.
+Send HTTP ping probes to a URI.
 
 ```bash
 devbridge ping <uri> [flags]
@@ -371,6 +385,8 @@ devbridge ping <uri> [flags]
 | Flag | Description | Default |
 |------|-------------|---------|
 | `-i, --interval` | Interval between messages (ms) | 1000 |
+
+`ping` keeps probing until interrupted with `Ctrl+C` / SIGTERM. A 4xx/5xx response returned by the tunneled service itself is treated as a normal response and probing continues; a network-level failure (tunnel disconnected, gateway error, or the request not reaching the tunnel service) prints the error line and exits immediately with code `1`. A healthy run interrupted with `Ctrl+C` exits with code `0`. There is no one-shot `--count` mode.
 
 **Example:**
 
@@ -415,13 +431,16 @@ devbridge completion powershell  # PowerShell
 
 | Code | Meaning |
 |------|---------|
-| 0 | Success |
+| 0 | Success; a healthy `ping` interrupted after all probes succeeded also exits 0 |
+| 1 | `ping` detected a network-level failure; also used for general command errors |
 | Non-zero | Error — inspect command output for details |
 
-## Version-Specific Notes (v0.2.x)
+## Version-Specific Notes (v0.2.x+)
 
 - Authentication uses **API Key** (`--api-key` / `HW_API_KEY`) or interactive login; **AK/SK is removed**.
-- Tunnel domain switched 2026-09-20: old `*.cn-north-4-bridge.myhuaweicloud.com` no longer works; use v0.2.x client and recreate tunnels.
+- Tunnel domain switched 2026-09-20: old `*.cn-north-4-bridge.myhuaweicloud.com` no longer works; use a v0.2.x+ client and recreate tunnels.
 - `list` and `port list` no longer support `--json` output.
-- `host`/`connect` support `--api-key`/`-k` to skip token issuance and `--token`/`-t` for explicit JWT.
+- `host`/`connect` support `--api-key`/`-k` to skip token issuance and `--token`/`-t` for an explicit JWT.
+- Prefer environment variables (`HW_API_KEY`, `DEVBRIDGE_TOKEN`) over literal `--api-key` / `--token` values: command-line arguments appear in process argv and shell history.
+- Destructive subcommands (`delete`, `delete-all`, `port delete`) require explicit confirmation natively in the CLI: `y`/`yes` in a terminal, `--yes`/`-y` to skip, and a safe failure in non-interactive sessions without `--yes`; the skill's `db_*` wrappers confirm as well and pass `--yes` to the CLI when supported.
 - Port protocol default is `auto`; anonymous access default is **deny**.

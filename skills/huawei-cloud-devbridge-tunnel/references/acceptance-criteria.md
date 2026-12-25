@@ -1,12 +1,12 @@
 # Acceptance Criteria
 
-This document defines the pass/fail criteria for testing the DevBridge tunnel skill (v0.2.x).
+This document defines the pass/fail criteria for testing the DevBridge tunnel skill (v0.2.x+).
 
 ## Criteria Overview
 
 | # | Category | Criteria | Verification Method |
 |---|----------|----------|---------------------|
-| AC-1 | Installation | DevBridge CLI v0.2.x installed and accessible | `devbridge version` returns 0.2.x |
+| AC-1 | Installation | DevBridge CLI v0.2.x+ installed and accessible | `devbridge version` returns 0.2.x or later (e.g. 1.0.0-release) |
 | AC-2 | Authentication | User can authenticate (API Key or interactive) | `devbridge auth status` shows logged in |
 | AC-3 | Tunnel Creation | Can create a tunnel | `devbridge create` returns tunnel ID |
 | AC-4 | Tunnel List | Can list tunnels | `devbridge list` shows created tunnel |
@@ -22,6 +22,8 @@ This document defines the pass/fail criteria for testing the DevBridge tunnel sk
 | AC-14 | Limits / Diagnose | Quota and diagnostics commands work | `devbridge limits`, `devbridge echo`, `devbridge ping` |
 | AC-15 | Security | No API Key / tokens in output/logs | Verify no credentials in command output |
 | AC-16 | Cleanup | All test resources deleted | `devbridge list` shows no test tunnels |
+| AC-17 | Destructive guard | Delete operations require explicit confirmation | `db_delete` / `db_port_delete` reject without `yes` or `--yes`; `db_delete_all` requires the `delete-all` phrase; the CLI itself also fails safely in non-interactive sessions without `--yes` |
+| AC-18 | Credential hygiene | Secrets come from environment variables, never literal argv | Commands use `"$HW_API_KEY"` / `"$DEVBRIDGE_TOKEN"`; no literal key in docs or scripts |
 
 ## Detailed Criteria
 
@@ -32,10 +34,10 @@ This document defines the pass/fail criteria for testing the DevBridge tunnel sk
 **Steps:**
 1. Run `devbridge version`.
 
-**✅ Pass criteria:** Command exits with code 0 and displays version **0.2.x** (v0.1.x is NOT acceptable after the 2026-09-20 domain switch).
+**✅ Pass criteria:** Command exits with code 0 and displays version **0.2.x or later** (v0.1.x is NOT acceptable after the 2026-09-20 domain switch).
 
 ```text
-0.2.2-release
+1.0.0-release
 ```
 
 **❌ Fail criteria:** Command not found, exits non-zero, or shows an old 0.1.x version.
@@ -104,7 +106,7 @@ command not found: devbridge
 **Preconditions:** AC-3 passes.
 
 **Steps:**
-1. Run `devbridge delete <tunnelId>`.
+1. Run `db_delete <tunnelId>` and confirm when prompted (or pass `--yes` only for approved automation).
 2. Run `devbridge list`.
 
 **Pass criteria:** Deleted tunnel no longer appears in list.
@@ -139,7 +141,7 @@ command not found: devbridge
 **Preconditions:** AC-8 passes.
 
 **Steps:**
-1. Run `devbridge port delete <tunnelId> -p 8080`.
+1. Run `db_port_delete <tunnelId> -p 8080` and confirm when prompted.
 2. Run `devbridge port list <tunnelId>`.
 
 **Pass criteria:** Port 8080 no longer appears in port list.
@@ -148,15 +150,16 @@ command not found: devbridge
 
 ### AC-11: Host
 
-**Preconditions:** AC-8 passes, local service running on port 8080.
+**Preconditions:** AC-8 passes, local service running on port 8080 and bound to `0.0.0.0` (not loopback only).
 
 **Steps:**
 1. Run `devbridge host <tunnelId>` in a terminal.
 2. Verify output shows tunnel address (new cluster domain, e.g. `https://<tunnelId>.<clusterId>.myhuaweicloud.com`).
-3. Access tunnel address from a browser.
-4. Stop with `Ctrl+C`.
+3. Run `devbridge show <tunnelId>` and check the **Host Online Status** field shows Online.
+4. Access tunnel address from a browser.
+5. Stop with `Ctrl+C`.
 
-**Pass criteria:** Host starts, displays new-format address, and service is accessible via tunnel address.
+**Pass criteria:** Host starts, displays new-format address, Host Online Status is Online while running, and service is accessible via tunnel address.
 
 **Fail criteria:** Host fails to start or service not accessible; tunnel URL uses old `cn-north-4-bridge` domain.
 
@@ -192,9 +195,9 @@ command not found: devbridge
 **Steps:**
 1. Run `devbridge limits`.
 2. Run `devbridge echo -p 18080` briefly.
-3. Run `devbridge ping <uri>`.
+3. Run a bounded `ping` probe: `timeout 5 devbridge ping <uri>` (or `db_ping <uri>`); a healthy run is interrupted by timeout (or mapped to 0 by `db_ping`), while a network-level failure exits immediately with code 1.
 
-**Pass criteria:** `limits` prints quota/usage; `echo` starts a local echo service; `ping` returns HTTP status + latency.
+**Pass criteria:** `limits` prints quota/usage; `echo` starts a local echo service; `ping` prints HTTP status + latency and returns 0 while healthy.
 
 **Fail criteria:** Any command is missing or fails.
 
@@ -216,8 +219,8 @@ command not found: devbridge
 **Preconditions:** All preceding ACs executed.
 
 **Steps:**
-1. Delete all test tunnels: run `devbridge delete <tunnelId>` for each.
-2. Run `devbridge list`.
+1. Delete all test tunnels: run `db_delete <tunnelId>` for each and confirm each prompt.
+2. Run `devbridge list` to verify no test tunnels remain.
 
 **Pass criteria:** No test tunnels remain.
 
@@ -267,7 +270,7 @@ echo "=== AC-14: Limits ==="
 devbridge limits && check "AC-14" || check "AC-14"
 
 echo "=== AC-16: Cleanup ==="
-devbridge delete "$TUNNEL_ID" && check "AC-16" || check "AC-16"
+devbridge delete "$TUNNEL_ID" --yes && check "AC-16" || check "AC-16"
 
 echo ""
 echo "=== Results: $PASS passed, $FAIL failed ==="

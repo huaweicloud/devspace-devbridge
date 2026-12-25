@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tests for db_ping: persistent probing under timeout, exit-code semantics.
+# Tests for db_ping and delete wrappers: timeout/exit codes and --yes passthrough.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,6 +18,12 @@ mkdir -p "$STUB_BIN"
 
 cat > "$STUB_BIN/devbridge" <<'EOF'
 #!/bin/bash
+case "$*" in
+    "ping --help") echo "Flags: --interval int"; exit 0 ;;
+    "delete --help") echo "Flags: --yes -y"; exit 0 ;;
+    "delete-all --help") echo "Flags: --yes -y"; exit 0 ;;
+    "port delete --help") echo "Flags: --port-number --yes -y"; exit 0 ;;
+esac
 echo "$*" >> "$STUB_ARGS_FILE"
 if [ -n "${STUB_SLEEP:-}" ]; then
     sleep "$STUB_SLEEP"
@@ -82,8 +88,33 @@ out=$(db_ping 2>&1)
 assert_eq "missing URI rc=1" 1 $?
 assert_contains "missing URI error" "ERROR" "$out"
 
+# Case 5: db_delete with --yes appends the CLI --yes flag after confirmation.
+reset_args
+db_delete abcd2345 --yes >/dev/null 2>&1
+assert_eq "db_delete --yes rc=0" 0 $?
+assert_contains "db_delete passes --yes" "delete abcd2345 --yes" "$(args_log)"
+
+# Case 6: db_delete_all with --yes appends the CLI --yes flag.
+reset_args
+db_delete_all --yes >/dev/null 2>&1
+assert_eq "db_delete_all --yes rc=0" 0 $?
+assert_contains "db_delete_all passes --yes" "delete-all --yes" "$(args_log)"
+
+# Case 7: db_port_delete with --yes passes the port flag and --yes.
+reset_args
+db_port_delete abcd2345 -p 8080 --yes >/dev/null 2>&1
+assert_eq "db_port_delete --yes rc=0" 0 $?
+assert_contains "db_port_delete passes port and --yes" "port delete abcd2345 --port-number 8080 --yes" "$(args_log)"
+
+# Case 8: non-interactive delete without --yes is refused before any CLI call.
+reset_args
+db_delete abcd2345 </dev/null >/tmp/devbridge-cmd-delete-out 2>&1
+assert_eq "db_delete non-interactive without --yes refused" 3 $?
+assert_eq "db_delete refused before calling CLI" "" "$(args_log)"
+assert_contains "db_delete refusal message" "not confirmed" "$(cat /tmp/devbridge-cmd-delete-out)"
+
 if [ "$FAILURES" -ne 0 ]; then
     echo "FAILED: $FAILURES case(s)" >&2
     exit 1
 fi
-echo "All db_ping tests passed."
+echo "All skill script tests passed."
