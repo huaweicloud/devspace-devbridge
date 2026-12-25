@@ -13,7 +13,7 @@ A CLI tool for Huawei Cloud DevStation remote tunnel port forwarding. It impleme
 - **Quota query**: View account quotas and usage (tunnel count, port count, bandwidth, traffic, connection count, etc.)
 - **Debugging tools**: Built-in HTTP echo service and URI ping probe for verifying tunnel connectivity
 - **Multiple authentication methods**: Supports Huawei Cloud SSO browser login plus API Key login via environment variable, stdin, or `--api-key`
-- **Secure credential storage**: Prefers the system Keyring, falls back to a config file when unavailable
+- **Secure credential storage**: Prefers the system Keyring with a short write retry; falls back to an owner-only (`0600`) local credentials file, cleans stale fallback copies after a keyring write, and clears both on logout
 - **Automatic reconnection on disconnect**: Host side uses exponential backoff with full-jitter retries; Connect side auto-reconnects up to 5 times; the SSH layer supports session resumption
 - **Direct token passing**: Host/Connect support passing a JWT directly, skipping API calls — suitable for offline or restricted environments
 - **Bilingual (Chinese/English)**: English by default, switchable via environment variable
@@ -329,13 +329,15 @@ devbridge [-v|--verbose]                      # Global debug log flag
 
 Config file path: `~/.huawei/devbridge/config.yaml` (directory permissions `0700`, file permissions `0600`)
 
+Fallback credential file path: `~/.huawei/devbridge/credentials` (directory permissions `0700`, file permissions `0600`). This file is used only when the system keyring is unavailable or a write fails, and is **not encrypted**; the CLI prints a one-time warning with its path. A successful keyring write removes this file.
+
 Stored contents:
 
-| Config item         | Description                    |
-| ------------------- | ------------------------------ |
-| `credentials`       | Credential info (api_key)      |
-| `user-info`         | User info (user_name, user_id) |
-| `default-tunnel-id` | Default tunnel ID              |
+| Config item         | Description                                                       |
+| ------------------- | ----------------------------------------------------------------- |
+| `user-info`         | User info (user_name, user_id)                                    |
+| `default-tunnel-id` | Default tunnel ID                                                 |
+| `credentials`       | Legacy fallback only; read for compatibility and cleaned on login |
 
 ## Architecture
 

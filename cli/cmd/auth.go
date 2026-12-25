@@ -43,23 +43,7 @@ var loginCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if loginKey == "" {
-			if cred := auth.ReadValidAPIKey(); cred != nil {
-				if err := auth.VerifyAPIKey(cred.APIKey); err == nil {
-					fmt.Println(i18n.T(i18n.Msg.Auth.LoginSuccess))
-					return nil
-				}
-			}
-		}
-		cred, userInfo, err := auth.HCAuth(loginKey)
-		if err != nil {
-			return err
-		}
-
-		if err := auth.VerifyAPIKey(cred.APIKey); err != nil {
-			return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.LoginFailed), err)
-		}
-		if err := auth.StoreCredential(auth.CredentialName, &cred, userInfo); err != nil {
+		if err := auth.Login(loginKey); err != nil {
 			return err
 		}
 		fmt.Println(i18n.T(i18n.Msg.Auth.LoginSuccess))

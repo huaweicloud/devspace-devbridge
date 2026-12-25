@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/google/renameio/v2/maybe"
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 	"gopkg.in/yaml.v3"
 
@@ -39,8 +40,7 @@ func ResolveAuthCheckDomain() string {
 // RelayControllerPath is the new-style REST API path prefix.
 const RelayControllerPath = "/v1"
 
-// Config file and directory permissions: owner-only access for the
-// credential-bearing config file and its directory.
+// Config file and directory permissions: owner-only access.
 const (
 	dirPerm  os.FileMode = 0o700
 	filePerm os.FileMode = 0o600
@@ -100,14 +100,14 @@ func Save(cfg map[string]any) error {
 		return err
 	}
 
-	if len(cfg) == 0 {
-		return os.WriteFile(path, nil, filePerm)
+	var data []byte
+	if len(cfg) > 0 {
+		data, err = yaml.Marshal(cfg)
+		if err != nil {
+			return err
+		}
 	}
-	data, err := yaml.Marshal(cfg)
-	if err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, data, filePerm); err != nil {
+	if err := maybe.WriteFile(path, data, filePerm); err != nil {
 		return err
 	}
 	return os.Chmod(path, filePerm)

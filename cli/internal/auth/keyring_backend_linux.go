@@ -18,7 +18,7 @@ var (
 )
 
 // keyringBackendUsable reports whether a D-Bus session bus is reachable without
-// autolaunching one; headless hosts then fall back to the config file.
+// autolaunching one; headless hosts then fall back to the local credential file.
 func keyringBackendUsable() bool {
 	keyringBusOnce.Do(func() {
 		conn, err := dbus.SessionBusPrivateNoAutoStartup()

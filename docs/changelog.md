@@ -27,6 +27,7 @@ description: Changes to the DevBridge CLI and related services.
 ### Fixes
 
 - `auth login` now accepts the API key from `HW_API_KEY` or non-terminal stdin (in addition to `--api-key`), so scripts no longer need to expose the key in process arguments; login guidance and setup/skill scripts prefer the environment-variable or stdin path.
+- Credential storage now retries transient keyring writes, falls back to an owner-only (`0600`) local credential file with a one-time warning, cleans stale fallback credentials after a successful keyring write, and removes both keyring and file credentials on logout.
 - Fixed `connect` sessions possibly closing immediately after being established.
 - Fixed `install.ps1 -Help` continuing the installation flow after printing help (issue #51).
 

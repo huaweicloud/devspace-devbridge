@@ -44,33 +44,34 @@ type ConnectMessages struct {
 
 // AuthMessages holds the login/logout status strings.
 type AuthMessages struct {
-	LoginSuccess        Message
-	LogoutSuccess       Message
-	LogoutShort         Message
-	NotLoggedIn         Message
-	StatusShort         Message
-	UserName            Message
-	OpenBrowser         Message
-	BrowserOpened       Message
-	NoBrowserHint       Message
-	LoginWaitHint       Message
-	LoginTimeoutHint    Message
-	LoginShort          Message
-	LoggedInHuaweiCloud Message
-	LoginErrorHint      Message
-	LoginFailed         Message
-	APIKeyInvalid       Message
-	MissingAPIKey       Message
-	LoginAPIKeyFlag     Message
-	APIKeyTooLong       Message
-	LoginTimeout        Message
-	ErrorCodeMsg        Message
-	NoCredential        Message
-	VerifyRequestFailed Message
-	VerifyAPIKeyFailed  Message
-	VerifyResponseRead  Message
-	VerifyUnexpected    Message
-	LoadConfigFailed    Message
+	LoginSuccess           Message
+	LogoutSuccess          Message
+	LogoutShort            Message
+	NotLoggedIn            Message
+	StatusShort            Message
+	UserName               Message
+	OpenBrowser            Message
+	BrowserOpened          Message
+	NoBrowserHint          Message
+	LoginWaitHint          Message
+	LoginTimeoutHint       Message
+	LoginShort             Message
+	LoggedInHuaweiCloud    Message
+	LoginErrorHint         Message
+	LoginFailed            Message
+	APIKeyInvalid          Message
+	MissingAPIKey          Message
+	LoginAPIKeyFlag        Message
+	APIKeyTooLong          Message
+	LoginTimeout           Message
+	ErrorCodeMsg           Message
+	NoCredential           Message
+	VerifyRequestFailed    Message
+	VerifyAPIKeyFailed     Message
+	VerifyResponseRead     Message
+	VerifyUnexpected       Message
+	LoadConfigFailed       Message
+	KeyringFallbackWarning Message
 }
 
 // TunnelMessages holds the tunnel management strings.

@@ -236,3 +236,21 @@ func HCAuth(apiKey string) (Credential, *UserInfo, error) {
 	}
 	return hcBrowserLogin()
 }
+
+// Login reuses a valid stored credential, or verifies and stores a new one.
+func Login(apiKey string) error {
+	if apiKey == "" {
+		if cred := ReadValidAPIKey(); cred != nil && VerifyAPIKey(cred.APIKey) == nil {
+			return nil
+		}
+	}
+
+	cred, userInfo, err := HCAuth(apiKey)
+	if err != nil {
+		return err
+	}
+	if err := VerifyAPIKey(cred.APIKey); err != nil {
+		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.LoginFailed), err)
+	}
+	return StoreCredential(CredentialName, &cred, userInfo)
+}

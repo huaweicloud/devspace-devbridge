@@ -14,15 +14,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"huawei.com/devbridge/internal/config"
 )
 
 // keyringHelperEnv marks the re-exec'd child process that runs the headless checks.
 const keyringHelperEnv = "AUTH_KEYRING_HELPER_PROCESS"
 
-// TestKeyringBackendHeadless checks in a child process that a headless host falls
-// back to the config file without spawning dbus-daemon or touching the real keyring.
+// TestKeyringBackendHeadless checks local fallback without touching D-Bus.
 func TestKeyringBackendHeadless(t *testing.T) {
 	if os.Getenv(keyringHelperEnv) == "1" {
 		runHeadlessAssertions(t)
@@ -62,8 +59,8 @@ func runHeadlessAssertions(t *testing.T) {
 	const apiKey = "ci-test-api-key"
 	storeErr := StoreCredential(CredentialName, &Credential{APIKey: apiKey}, nil)
 
-	cfg, _ := config.Load()
-	_, fileStored := cfg[credentialsKey]
+	localCred, _ := loadLocalCredential()
+	fileStored := localCred != nil
 
 	got, _, loadErr := LoadCredential(CredentialName)
 
@@ -83,12 +80,12 @@ func runHeadlessAssertions(t *testing.T) {
 		t.Errorf("无头环境 keyringBackendUsable 应为 false，得到 true（探活可能 autolaunch）")
 	}
 
-	// Invariant 2: the credential goes through the config file, untouched by D-Bus.
+	// Invariant 2: the credential goes through the local fallback file, untouched by D-Bus.
 	if storeErr != nil {
 		t.Errorf("无头 StoreCredential 应成功写文件，got %v", storeErr)
 	}
-	if !fileStored {
-		t.Errorf("无头 StoreCredential 应将 credentials 写入 config，实际未写")
+	if !fileStored || localCred == nil || localCred.APIKey != apiKey {
+		t.Errorf("无头 StoreCredential 应将 API Key 写入本地凭据文件，实际未写")
 	}
 	if loadErr != nil || got == nil || got.APIKey != apiKey {
 		t.Errorf("无头 LoadCredential 应从文件读回 apiKey=%q，got %+v err=%v", apiKey, got, loadErr)

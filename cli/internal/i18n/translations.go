@@ -106,6 +106,10 @@ func registerAuthMessages() {
 		EN: "verify api key: unexpected status %d, body=%s",
 	}
 	Msg.Auth.LoadConfigFailed = Message{ZH: "加载配置失败", EN: "load config"}
+	Msg.Auth.KeyringFallbackWarning = Message{
+		ZH: "警告：系统密钥环不可用，已降级保存到本地文件（%s）。该文件未加密，请妥善保管。",
+		EN: "Warning: system keyring unavailable, falling back to local file (%s). Credentials in this file are not encrypted; keep it private.",
+	}
 
 }
 

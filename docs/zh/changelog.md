@@ -27,6 +27,7 @@ description: DevBridge 命令行工具与服务的变更日志。
 ### 修复
 
 - `auth login` 现在支持从 `HW_API_KEY` 环境变量或非终端 stdin 读取 API Key（优先级：`--api-key` > 环境变量 > stdin），脚本无需再把密钥放进进程参数；登录引导及 setup/skill 脚本改为优先使用环境变量或 stdin。
+- 凭据存储现在会重试短暂的 Keyring 写入失败，仍失败时降级到仅本用户可读（`0600`）的本地凭据文件并给出一次性警告；Keyring 写入成功后清理旧降级副本，退出登录时同时清除 Keyring 与本地文件。
 - 修复 `connect` 建立连接后可能立即断开的问题。
 - 修复 `install.ps1 -Help` 打印帮助后仍继续执行安装流程的问题（issue #51）。
 
