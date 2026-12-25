@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,9 +22,7 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
-// testHome isolates HOME (and the Windows equivalent used by os.UserHomeDir)
-// so the CLI config file (~/.huawei/devbridge/config.yaml) never touches the
-// real user config. Returns the temp home dir.
+// testHome isolates HOME and returns the temporary home directory.
 func testHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -50,9 +49,7 @@ func loadDefaultTunnelOpt(t *testing.T) string {
 	return id
 }
 
-// newDeleteAllTestServer spins up an HTTP test server that counts DELETE
-// requests to the tunnels collection and answers each call with the given
-// status (default 200).
+// newDeleteAllTestServer counts DELETE calls and answers with the given statuses (default 200).
 func newDeleteAllTestServer(t *testing.T, statuses ...int) (*httptest.Server, *[]int) {
 	t.Helper()
 	var calls []int
@@ -81,8 +78,7 @@ func redirectConfigServer(t *testing.T, srv *httptest.Server) {
 	t.Cleanup(func() { config.DefaultServerDomain = old })
 }
 
-// stubSDKClient replaces the SDK client factory with one returning a client
-// bound to the redirected test server (no credentials needed).
+// stubSDKClient points the SDK client factory at the test server.
 func stubSDKClient(t *testing.T) {
 	t.Helper()
 	old := newSDKClient
@@ -90,14 +86,11 @@ func stubSDKClient(t *testing.T) {
 	t.Cleanup(func() { newSDKClient = old })
 }
 
-// runDeleteAll executes deleteAllCmd.RunE under controlled conditions:
-// yes toggles the --yes flag, tty controls TTY detection, and answer (when
-// non-empty) is the text served to the confirmation reader. Returns captured
-// output (stdout and stderr) and the RunE error.
+// runDeleteAll runs deleteAllCmd.RunE with controlled --yes, TTY and answer, returning captured output.
 func runDeleteAll(t *testing.T, yes, tty bool, answer string) (string, error) {
 	t.Helper()
 
-	if err := deleteAllCmd.Flags().Set("yes", boolStr(yes)); err != nil {
+	if err := deleteAllCmd.Flags().Set("yes", strconv.FormatBool(yes)); err != nil {
 		t.Fatalf("set --yes flag: %v", err)
 	}
 	t.Cleanup(func() { _ = deleteAllCmd.Flags().Set("yes", "false") })
@@ -148,13 +141,6 @@ func runDeleteAll(t *testing.T, yes, tty bool, answer string) (string, error) {
 		t.Logf("pipe read end close failed: %v", err)
 	}
 	return out.String(), err
-}
-
-func boolStr(b bool) string {
-	if b {
-		return "true"
-	}
-	return "false"
 }
 
 func TestDeleteAllClearsDefaultTunnelOnSuccess(t *testing.T) {

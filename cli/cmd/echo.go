@@ -45,13 +45,8 @@ func validatePingURI(rawURI string) error {
 	return nil
 }
 
-// runPingLoop probes uri until the context is cancelled (SIGINT/SIGTERM) or a
-// probe fails. Business-level errors (the tunneled service's own 4xx/5xx
-// responses) carry a nil Err and never stop the loop, so a recovering tunnel
-// is observed again. Transport-level failures — tunnel disconnected, gateway
-// error, or the request not reaching the tunnel infrastructure — print the
-// error line and end the loop immediately with that error (exit code 1),
-// matching devtunnel ping.
+// runPingLoop probes uri until ctx is canceled or a transport failure occurs;
+// business-level HTTP errors (nil Err) keep the loop running.
 func runPingLoop(ctx context.Context, uri string, probe func(context.Context, string) *netutil.PingResult, interval time.Duration, out io.Writer) error {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -90,7 +85,7 @@ var echoCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 
-		if cmd.Flags().Changed("port") && (echoPort < minPort || echoPort > maxPort) {
+		if cmd.Flags().Changed("port") && !isValidPort(echoPort) {
 			return fmt.Errorf(i18n.T(i18n.Msg.Echo.InvalidPortNumber), echoPort)
 		}
 		listenAddr := fmt.Sprintf("%s:%d", echoInterface, echoPort)

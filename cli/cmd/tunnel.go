@@ -17,9 +17,6 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
-// TunnelNotFoundCode is the "tunnel not found" error code agreed with the server.
-const TunnelNotFoundCode = "10002"
-
 var (
 	tunnelDescription string
 	tunnelExpiration  int
@@ -234,6 +231,9 @@ var tokenCmd = &cobra.Command{
 		return nil
 	}),
 }
+
+// TunnelNotFoundCode is the "tunnel not found" error code agreed with the server.
+const TunnelNotFoundCode = "10002"
 
 var setCmd = &cobra.Command{
 	Use:   "set [tunnel-id]",

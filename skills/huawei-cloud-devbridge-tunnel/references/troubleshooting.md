@@ -86,13 +86,15 @@ bash /tmp/devbridge_install.sh -s
 
 **Solution:**
 
-1. In headless / container / SSH environments, the CLI detects that no graphical session exists, skips the browser wait, and exits with guidance to use an API Key (`--api-key`). Use an **API Key** directly as below.
+1. In headless / container / SSH environments, the CLI detects that no graphical session exists, skips the browser wait, and exits with guidance to supply an API Key via `HW_API_KEY` or stdin.
 2. If a graphical session exists, the CLI prints a URL — copy and open it manually in a browser.
 3. For headless environments, use an **API Key**:
 
 ```bash
 export HW_API_KEY="<your-api-key>"
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
+# Or keep it out of shell history too:
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ### Problem: `Authentication failed: invalid credentials`
@@ -107,7 +109,7 @@ devbridge auth login --api-key "$HW_API_KEY"
 ```bash
 export HW_API_KEY="<new-api-key>"
 devbridge auth logout
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
 ```
 
 ### Problem: `Authentication failed: access denied`
@@ -127,7 +129,7 @@ devbridge auth login --api-key "$HW_API_KEY"
 devbridge auth status
 # → Re-create API Key if deleted/expired
 # → Inject via HW_API_KEY
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
 ```
 
 **❌ Incorrect approach:**
@@ -424,7 +426,7 @@ export SSL_CERT_FILE=/path/to/ca-bundle.crt
 ```bash
 devbridge auth logout
 export HW_API_KEY="<new-api-key>"
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
 ```
 
 ---

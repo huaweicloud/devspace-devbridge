@@ -232,7 +232,8 @@ _db_guess_flag_value() {
         description|desc) echo "dev-tunnel"; return 0 ;;
         expiration|expiry|ttl) echo "72"; return 0 ;;
         port|port-number|ports) echo "8080"; return 0 ;;
-        api-key)        echo "${HW_API_KEY:-}"; return 0 ;;
+        # 注意：api-key 不做猜测——把密钥拼进 argv 会暴露给 ps / /proc/<pid>/cmdline。
+        # 遇到缺失时让用户用 HW_API_KEY 环境变量或 stdin 管道提供。
     esac
 
     # 4. 根据类型猜测
@@ -459,7 +460,18 @@ _db_ensure_auth() {
     local api_key="${DEVBRIDGE_API_KEY:-${HW_API_KEY:-${JOB_ENV_HW_DEVBRIDGE_API_KEY:-}}}"
     if [ -n "$api_key" ]; then
         # 调用方显式提供 API Key 环境变量 = 已完成登录授权
-        devbridge auth login --api-key "$api_key" >/dev/null 2>&1
+        local auth_help=""
+        auth_help=$(devbridge auth login --help 2>&1 || true)
+        case "$auth_help" in
+            *HW_API_KEY*)
+                # 通过环境变量传 key，避免出现在 argv（ps / /proc/<pid>/cmdline 可读）
+                HW_API_KEY="$api_key" devbridge auth login >/dev/null 2>&1
+                ;;
+            *)
+                _db_err "WARN: current DevBridge CLI cannot read HW_API_KEY; falling back to --api-key (upgrade CLI to avoid argv exposure)"
+                devbridge auth login --api-key "$api_key" >/dev/null 2>&1
+                ;;
+        esac
         # 登录后同样验证凭证有效性
         if devbridge list >/dev/null 2>&1; then
             return 0

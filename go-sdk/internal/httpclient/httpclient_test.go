@@ -13,8 +13,7 @@ import (
 	"testing"
 )
 
-// writeResponse writes a test response body, reporting unexpected write
-// failures to t (the client cannot read the body once writing fails).
+// writeResponse writes body and reports unexpected write failures to t.
 func writeResponse(t *testing.T, w http.ResponseWriter, body string) {
 	t.Helper()
 	if _, err := w.Write([]byte(body)); err != nil {
@@ -105,9 +104,7 @@ func TestDo_BusinessErrorWins(t *testing.T) {
 	}
 }
 
-// TestDo_40400 验证：40400（老接口 /open-api-inner/v1/relay-controller/* 废弃）
-// 的 APIError 附带可执行升级引导（GitCode/GitHub 双源安装命令），且仍以
-// *APIError 返回。
+// TestDo_40400 验证 40400 业务错误仍以 *APIError 返回并附带可执行升级引导。
 func TestDo_40400(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)

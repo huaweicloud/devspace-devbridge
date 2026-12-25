@@ -10,31 +10,24 @@ import (
 	"os"
 	"strings"
 
+	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"huawei.com/devbridge/internal/i18n"
 )
 
-// confirmReader is the reader used by confirmOrAbort to read the y/N answer.
-// It is a package-level variable so tests can inject a fake input source.
+// confirmReader reads the y/N answer; tests may replace it.
 var confirmReader *bufio.Reader
 
-// confirmIsTTY reports whether the given file is attached to an interactive
-// terminal. It is a package-level variable so tests can override TTY detection.
+// confirmIsTTY reports whether f is an interactive terminal; tests may replace it.
 var confirmIsTTY = func(f *os.File) bool {
-	info, err := f.Stat()
-	if err != nil {
-		return false
-	}
-	return info.Mode()&os.ModeCharDevice != 0
+	fd := f.Fd()
+	return term.IsTerminal(int(fd)) || isatty.IsCygwinTerminal(fd)
 }
 
-// confirmOrAbort guards a destructive command behind a confirmation gate.
-//
-// When stdin is an interactive terminal, the prompt is shown and the user must
-// answer y/Y to proceed; any other answer (including an empty line) aborts.
-// The --yes/-y flag skips the prompt. In a non-interactive environment without
-// --yes the operation is refused with an error telling the user to add --yes.
+// confirmOrAbort requires a y/Y answer unless the yes flag is set; it refuses
+// non-interactive input instead of prompting.
 func confirmOrAbort(cmd *cobra.Command, flagNameYes, prompt string) error {
 	yes, err := cmd.Flags().GetBool(flagNameYes)
 	if err == nil && yes {

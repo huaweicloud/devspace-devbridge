@@ -12,7 +12,7 @@
 - **Connect 模式**：连接到远程网关的隧道，在本地创建 TCP Listener 实现端口转发
 - **配额查询**：查看账户配额与用量（隧道数、端口数、带宽、流量、连接数等）
 - **调试工具**：内置 HTTP echo 服务与 URI ping 探测，便于验证隧道连通性
-- **多种认证方式**：支持华为云 SSO 浏览器登录、API Key 命令行参数、环境变量
+- **多种认证方式**：支持华为云 SSO 浏览器登录，以及通过环境变量、stdin 或 `--api-key` 使用 API Key 登录
 - **凭证安全存储**：优先使用系统 Keyring，不可用时降级到配置文件
 - **断线自动重连**：Host 端指数退避 + 全抖动重试，Connect 端最多 5 次自动重连，SSH 层面支持 session 恢复
 - **Token 直传**：Host/Connect 支持直接传入 JWT，跳过 API 调用，适用于离线或受限环境
@@ -91,8 +91,12 @@ curl -fsSL <release-url>/install.sh | bash -s -- --skip-checksum
 # 华为云 SSO 浏览器登录（默认）
 devbridge auth login
 
-# 使用 API Key 登录
-devbridge auth login --api-key YOUR_API_KEY
+# 通过受保护的环境变量提供 API Key 并登录
+export HW_API_KEY=your_api_key
+devbridge auth login
+
+# 或通过 stdin 管道传入（同样不会进入 argv）
+printf '%s' "$HW_API_KEY" | devbridge auth login
 
 # 查看登录状态
 devbridge auth status
@@ -101,11 +105,9 @@ devbridge auth status
 devbridge auth logout
 ```
 
-也可以通过环境变量传入凭证：
-
-```bash
-export HW_API_KEY=your_api_key
-```
+`auth login` 按以下顺序读取首个可用的 API Key：`--api-key` 参数、`HW_API_KEY`
+环境变量、非终端 stdin 管道。通过命令行参数传入仍可用于兼容旧脚本，但密钥会出现在
+命令行历史和进程参数中。
 
 ### 语言切换
 

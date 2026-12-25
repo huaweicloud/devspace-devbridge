@@ -10,16 +10,33 @@ import (
 	"path/filepath"
 	"sync"
 
+	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 	"gopkg.in/yaml.v3"
 
 	"huawei.com/devbridge/internal/i18n"
 )
 
 // DefaultServerDomain is the default devbridge REST API base URL.
-var DefaultServerDomain = "https://bridge.developer.myhuaweicloud.com"
+var DefaultServerDomain = devbridge.DefaultAPIBaseURL
 
-// RelayControllerPath is the REST API path prefix for the relay controller.
-// /v1: new-style API path (open-api-inner and relay-controller segments removed).
+const defaultNSServerDomain = "https://ns.developer.myhuaweicloud.com"
+
+// NSServerDomain is the base URL of the API Key validation service. The
+// validation endpoint is served on a dedicated host, separate from the
+// business REST API; it is injected via ldflags.
+var NSServerDomain = defaultNSServerDomain
+
+// ResolveAuthCheckDomain returns the base URL used for API Key validation.
+// Builds that only override DefaultServerDomain keep validating against that
+// custom server instead of the production NS host.
+func ResolveAuthCheckDomain() string {
+	if NSServerDomain == defaultNSServerDomain && DefaultServerDomain != devbridge.DefaultAPIBaseURL {
+		return DefaultServerDomain
+	}
+	return NSServerDomain
+}
+
+// RelayControllerPath is the new-style REST API path prefix.
 const RelayControllerPath = "/v1"
 
 // Config file and directory permissions: owner-only access for the

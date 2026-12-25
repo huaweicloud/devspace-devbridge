@@ -15,12 +15,6 @@ import (
 	"huawei.com/devbridge/internal/updater"
 )
 
-// Port range bounds shared by command-level validation.
-const (
-	minPort = 1
-	maxPort = 65535
-)
-
 // verbose enables debug-level logging when the --verbose flag is set.
 var verbose bool
 

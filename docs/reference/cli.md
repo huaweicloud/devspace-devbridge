@@ -24,12 +24,12 @@ description: A quick reference for the DevBridge CLI's authentication, tunnel, p
 
 ## Authentication
 
-| Command                                | Description                          |
-| -------------------------------------- | ------------------------------------ |
-| `devbridge auth login`                 | Interactive login (opens a browser). |
-| `devbridge auth login --api-key <key>` | Log in with an API key.              |
-| `devbridge auth status`                | View the current login status.       |
-| `devbridge auth logout`                | Clear local login credentials.       |
+| Command                                | Description                                                 |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `devbridge auth login`                 | Log in interactively, or with an API key from env or stdin. |
+| `devbridge auth login --api-key <key>` | Log in with an API key passed on the command line (legacy). |
+| `devbridge auth status`                | View the current login status.                              |
+| `devbridge auth logout`                | Clear local login credentials.                              |
 
 ### Login flags
 
@@ -37,7 +37,19 @@ description: A quick reference for the DevBridge CLI's authentication, tunnel, p
 | ----------- | ------------------------------------------------------ |
 | `--api-key` | API key; skip browser interaction and log in directly. |
 
-The CLI also reads the `HW_API_KEY` environment variable automatically.
+`auth login` takes an API key from the first available source, in this order:
+`--api-key`, the `HW_API_KEY` environment variable, then piped stdin. Stdin is
+only read when it is not a terminal. Prefer the environment variable or stdin:
+a key in `--api-key` is visible in shell history and process arguments.
+
+```bash
+# Environment variable
+export HW_API_KEY="<your-api-key>"
+devbridge auth login
+
+# Piped stdin (for example, from a secrets manager)
+printf '%s' "$HW_API_KEY" | devbridge auth login
+```
 
 ## Tunnels
 
@@ -92,24 +104,25 @@ The current CLI doesn't support changing an existing port's protocol. Port comma
 
 ## Host
 
-| Command                                                | Description                                            |
-| ------------------------------------------------------ | ------------------------------------------------------ |
-| `devbridge host <tunnelId>`                            | Host all the ports configured in an existing tunnel.   |
-| `devbridge host -p <port> -d <description> -e <hours>` | Create a tunnel and host its ports immediately.        |
-| `devbridge host <tunnelId> --token <jwt>`              | Host with an existing JWT token, skipping API calls.   |
-| `devbridge host <tunnelId> --api-key <key>`            | Authenticate with an API key, skipping token issuance. |
+| Command                                                | Description                                                             |
+| ------------------------------------------------------ | ----------------------------------------------------------------------- |
+| `devbridge host <tunnelId>`                            | Host all the ports configured in an existing tunnel.                    |
+| `devbridge host <tunnelId> -p <port>...`               | Set the tunnel's port list to these ports and host them in static mode. |
+| `devbridge host -p <port> -d <description> -e <hours>` | Create a tunnel and host its ports immediately.                         |
+| `devbridge host <tunnelId> --token <jwt>`              | Host with an existing JWT token, skipping API calls.                    |
+| `devbridge host <tunnelId> --api-key <key>`            | Authenticate with an API key, skipping token issuance.                  |
 
 Host is a long-running foreground command. `-d` and `-e` apply to the new tunnel only when Host creates one at the same time.
 
 ### Host flags
 
-| Flag                  | Description                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| `-p`, `--ports`       | Local port number(s); can pass multiple. Used only when creating a temporary tunnel. |
-| `-d`, `--description` | Description of the new tunnel.                                                       |
-| `-e`, `--expiration`  | Expiration of the new tunnel, in hours.                                              |
-| `-t`, `--token`       | Provide a JWT token directly, skipping token issuance and port lookup.               |
-| `-k`, `--api-key`     | Authenticate with an API key, skipping token issuance, via `X-API-Key`.              |
+| Flag                  | Description                                                                                                                                                                                       |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-p`, `--ports`       | Local port number(s), repeatable. With a tunnel ID, replaces the tunnel's configured ports with the listed ports (static mode); without a tunnel ID, creates a temporary tunnel with those ports. |
+| `-d`, `--description` | Description of the new tunnel.                                                                                                                                                                    |
+| `-e`, `--expiration`  | Expiration of the new tunnel, in hours.                                                                                                                                                           |
+| `-t`, `--token`       | Provide a JWT token directly, skipping token issuance and port lookup.                                                                                                                            |
+| `-k`, `--api-key`     | Authenticate with an API key, skipping token issuance, via `X-API-Key`.                                                                                                                           |
 
 ## Connect
 

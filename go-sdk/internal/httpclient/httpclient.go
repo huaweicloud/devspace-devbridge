@@ -2,10 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
-// Package httpclient implements the low-level HTTP communication for the DevBridge REST API.
-//
-// It is only for the SDK root package (Go internal mechanism, not importable externally), and handles:
-// request construction and auth headers, error status codes, business error parsing, and request/response logging.
+// Package httpclient implements the low-level HTTP transport for the DevBridge REST API.
 package httpclient
 
 import (
@@ -32,10 +29,6 @@ const (
 	headerRequestID   = "X-Request-Id"
 	headerErrorOrigin = "X-DevBridge-Error-Origin"
 )
-
-// legacyRouteNotFoundCode is the business error code the gateway returns for
-// requests hitting the deprecated /open-api-inner/v1/relay-controller/* routes.
-const legacyRouteNotFoundCode = "40400"
 
 // Install script URLs, kept verbatim in sync with the constants in
 // cli/internal/updater/updater.go (go-sdk and cli are separate Go modules,
@@ -66,9 +59,7 @@ func (e *APIError) Error() string {
 	return msg
 }
 
-// upgradeGuide returns the bilingual upgrade notice plus the dual-source
-// (GitCode/GitHub) install commands for the current platform, mirroring
-// cli/internal/updater/updater.go InstallCommand().
+// upgradeGuide returns the bilingual upgrade notice and platform install commands.
 func upgradeGuide() string {
 	var cmds string
 	if runtime.GOOS == "windows" {
@@ -117,8 +108,7 @@ type Client struct {
 
 const apiRequestTimeout = 30 * time.Second // overall REST request timeout
 
-// New creates an HTTP client. When httpClient is nil a default client with a
-// 30s timeout is created; otherwise the caller-provided client is used.
+// New creates an HTTP client, using a default 30s-timeout client when httpClient is nil.
 func New(apiKey, baseURL string, httpClient *http.Client, logger *slog.Logger) *Client {
 	if logger == nil {
 		logger = slog.Default()
@@ -156,10 +146,11 @@ func (c *Client) Delete(ctx context.Context, path string, result any) error {
 	return c.Do(ctx, http.MethodDelete, path, nil, result)
 }
 
-// interpretErrorResponse converts a non-2xx response into its typed error:
-// an embedded APIError when present, otherwise a plain HTTP error annotated
-// with the X-Served-By origin and request ID (when the response came from the
-// tunnel path rather than a firewall/LB/CDN interceptor).
+// legacyRouteNotFoundCode is the gateway's error code for deprecated relay-controller routes.
+const legacyRouteNotFoundCode = "40400"
+
+// interpretErrorResponse converts a non-2xx response into its typed APIError, or
+// an HTTP error annotated with the response origin and request ID.
 func (c *Client) interpretErrorResponse(resp *http.Response, respBody []byte) error {
 	if apiErr := parseAPIError(respBody); apiErr != nil {
 		if apiErr.Code == legacyRouteNotFoundCode {
@@ -255,9 +246,7 @@ func (c *Client) logRequest(req *http.Request, body []byte) {
 	c.Logger.LogAttrs(context.Background(), slog.LevelDebug, "HTTP request", attrs...)
 }
 
-// logRequestHeaders dumps the final request headers after the transport has
-// run (so headers injected by a caller-provided RoundTripper, such as the
-// CLI's User-Agent, are included).
+// logRequestHeaders logs the final request headers, including those added by a custom RoundTripper.
 func (c *Client) logRequestHeaders(req *http.Request) {
 	if !c.Logger.Enabled(context.Background(), slog.LevelDebug) {
 		return
@@ -305,8 +294,7 @@ func parseAPIError(body []byte) *APIError {
 	return nil
 }
 
-// parseMessage extracts the "message" field from a flat {"code","message"}
-// business response, falling back to the raw body when it can't be parsed.
+// parseMessage extracts the message field from a flat error body, falling back to the raw body.
 func parseMessage(body []byte) string {
 	var fb flatErrorBody
 	if json.Unmarshal(body, &fb) == nil && fb.Message != "" {

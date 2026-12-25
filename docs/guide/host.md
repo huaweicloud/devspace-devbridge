@@ -29,6 +29,14 @@ devbridge host <tunnelId>
 
 Host automatically requests a new Host token, loads the tunnel's full port configuration, connects to the relay service, and begins forwarding. The command keeps running in the foreground; press `Ctrl+C` to stop it.
 
+To apply a port list to an existing tunnel while hosting, pass `-p`:
+
+```bash
+devbridge host <tunnelId> -p 8080 -p 3000
+```
+
+The listed ports replace the tunnel's configured port list: missing ports are created with the `auto` protocol and anonymous access denied, and ports not in the list are removed from the tunnel. The Host then forwards these ports in static mode. After changing the port configuration, restart the Host with the updated list. See [How port changes take effect](./ports.md#how-port-changes-take-effect).
+
 ## Create and host immediately
 
 When you don't have a reusable tunnel, you can have Host create a temporary tunnel:

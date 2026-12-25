@@ -40,6 +40,8 @@ You must provide a port when creating; the protocol defaults to `auto`. Ports ra
 
 `port create`, `port update`, and `port delete` print this rule after a successful change, so a change is never reported without telling you how it reaches a running Host.
 
+Passing `-p` with a tunnel ID also updates the tunnel's configured port list to exactly the given ports (missing ports are created, and omitted ports are removed) before hosting them in static mode. After adding a port with `devbridge port create`, restart the Host with the updated list.
+
 SDK users can observe the refresh with `HostConfig.OnPortsChanged`, which receives the added, removed, and current port lists.
 
 ::: tip

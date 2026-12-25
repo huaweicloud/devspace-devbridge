@@ -72,7 +72,11 @@ On first use, the skill completes the following preparation automatically:
 For automated environments, use API key authentication to avoid interactive login:
 
 ```bash
-devbridge auth login --api-key "$HW_API_KEY"
+export HW_API_KEY="<your-api-key>"
+devbridge auth login
+
+# Or pass the key on stdin instead of argv
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ## Usage examples

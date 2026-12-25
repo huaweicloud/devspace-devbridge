@@ -1,4 +1,4 @@
-﻿/*
+/*
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
@@ -75,10 +75,7 @@ const (
 // LoginURL is the Huawei Cloud developer-station page that starts the browser login flow.
 var LoginURL = "https://devstation.ulanqab.huawei.com"
 
-// browserSessionAvailable reports whether a graphical session exists for a
-// browser login to make sense. Headless Linux (no DISPLAY, no WAYLAND_DISPLAY)
-// cannot open a browser even when xdg-open exists, so the CLI skips the wait
-// loop entirely and points at the API key path instead.
+// browserSessionAvailable reports whether a graphical session exists for browser login.
 func browserSessionAvailable(getenv func(string) string, goos string) bool {
 	if goos != "linux" {
 		return true
@@ -86,8 +83,6 @@ func browserSessionAvailable(getenv func(string) string, goos string) bool {
 	return getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
 }
 
-// buildLoginRedirectURL assembles the developer-station login page URL with
-// the local callback port and UI-language parameters.
 func buildLoginRedirectURL(port int) string {
 	lang := "en-us"
 	if i18n.DetectSystemLang() == i18n.ZH {
@@ -100,8 +95,7 @@ func buildLoginRedirectURL(port int) string {
 	return fmt.Sprintf(loginPageURL, LoginURL, params.Encode())
 }
 
-// openLoginPage opens the login page in the browser, returning a hint error
-// with the manual-login fallback URL when no browser is available.
+// openLoginPage opens the login page and returns a hint error when no browser is available.
 func openLoginPage(redirectURL string) error {
 	slog.Debug(i18n.T(i18n.Msg.Auth.OpenBrowser))
 	if err := browser.OpenURL(redirectURL); err != nil {
@@ -114,9 +108,8 @@ func openLoginPage(redirectURL string) error {
 	return nil
 }
 
-// waitForLoginCallback serves the local callback endpoint and blocks until the
-// browser posts the result, the handler reports an error, or the timeout
-// expires.
+// waitForLoginCallback serves the auth callback until the browser posts a result
+// or the timeout expires.
 func waitForLoginCallback(listener net.Listener) (Credential, *UserInfo, error) {
 	resultCh := make(chan callbackResponse, 1)
 	errCh := make(chan error, 1)
@@ -234,8 +227,7 @@ func parseLoginCallbackBody(body []byte) (callbackResponse, error) {
 	return envelope.Result, nil
 }
 
-// HCAuth authenticates with the given API key (or launches browser login when empty)
-// and returns the credential together with the authenticated user info.
+// HCAuth logs in with apiKey, or via the browser when it is empty, and returns the credential and user info.
 func HCAuth(apiKey string) (Credential, *UserInfo, error) {
 	if apiKey != "" {
 		return Credential{

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"os/signal"
 	"syscall"
 	"time"
@@ -41,18 +42,21 @@ func validatePorts(ports []int) error {
 		return fmt.Errorf("%s", i18n.T(i18n.Msg.Connect.PortsRequired))
 	}
 	for _, p := range ports {
-		if p == -1 {
+		if p == devbridge.AllPortsSentinel {
 			continue
 		}
-		if p < minPort || p > maxPort {
+		if !isValidPort(p) {
 			return fmt.Errorf(i18n.T(i18n.Msg.Connect.InvalidPortNumber), p)
 		}
 	}
 	return nil
 }
 
-// sessionConfig carries the resolved tunnel session inputs shared by the
-// host and connect sides: tunnel id, port list and the optional JWT token.
+func isValidPort(port int) bool {
+	return port > 0 && port <= math.MaxUint16
+}
+
+// sessionConfig holds the inputs shared by the host and connect sides.
 type sessionConfig struct {
 	tunnelID string
 	ports    []int
@@ -91,9 +95,7 @@ func resolveHostConfig(cmd *cobra.Command, args []string) (sessionConfig, error)
 	return config, nil
 }
 
-// listTunnelPorts fetches the ports configured on an existing tunnel and
-// returns them together with the tunnel id, or an error when the tunnel has
-// no ports to forward.
+// listTunnelPorts returns the tunnel id and its configured ports, failing when there are none.
 func listTunnelPorts(client *devbridge.Devbridge, tunnelID string) (string, []int, error) {
 	portsResult, err := client.ListPorts(context.Background(), tunnelID)
 	if err != nil {
@@ -106,9 +108,47 @@ func listTunnelPorts(client *devbridge.Devbridge, tunnelID string) (string, []in
 	return tunnelID, ports, nil
 }
 
-// createTunnelForPorts creates a temporary tunnel carrying the given ports
-// (name derived from the first port) with one auto-protocol anonymous port
-// each, and returns the new tunnel id.
+// replaceTunnelPorts makes the tunnel's configured port set match ports, like
+// `devtunnel host <tunnel-id> -p ...`. Listed ports that don't exist yet are
+// created with the default auto protocol and deny-anonymous policy; configured
+// ports that are not listed are deleted. Creation runs before deletion so a
+// failure never leaves the tunnel empty.
+func replaceTunnelPorts(client *devbridge.Devbridge, tunnelID string, ports []int) error {
+	existing, err := client.ListPorts(context.Background(), tunnelID)
+	if err != nil {
+		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Connect.ListPortsFailed), err)
+	}
+	existingSet := make(map[int]struct{}, len(existing))
+	for _, p := range existing {
+		existingSet[p.Port] = struct{}{}
+	}
+	wantedSet := make(map[int]struct{}, len(ports))
+	for _, p := range ports {
+		wantedSet[p] = struct{}{}
+	}
+
+	for _, p := range ports {
+		if _, ok := existingSet[p]; ok {
+			continue
+		}
+		allowAnon := false
+		if err := client.CreatePort(context.Background(), tunnelID, p, "auto", &allowAnon); err != nil {
+			return fmt.Errorf(i18n.T(i18n.Msg.Connect.CreatePortFailed), p, tunnelID, err)
+		}
+		existingSet[p] = struct{}{}
+	}
+	for _, p := range existing {
+		if _, ok := wantedSet[p.Port]; ok {
+			continue
+		}
+		if err := client.DeletePort(context.Background(), tunnelID, p.Port); err != nil {
+			return fmt.Errorf(i18n.T(i18n.Msg.Port.DeleteFailed), p.Port, err)
+		}
+	}
+	return nil
+}
+
+// createTunnelForPorts creates a temporary tunnel with an anonymous auto-protocol port for each port.
 func createTunnelForPorts(client *devbridge.Devbridge, cmd *cobra.Command, ports []int) (string, error) {
 	slog.Debug("Creating new tunnel", "ports", ports)
 	var exp *int
@@ -138,11 +178,21 @@ func resolveHostTunnelPorts(cmd *cobra.Command, args []string) (string, []int, e
 	client := newSDKClient()
 
 	if len(args) > 0 && args[0] != "" {
-		// Validate the tunnel has ports, but return nil so the Host keeps the
-		// port set up to date at runtime through the REST API (Issue #50).
+		explicitPorts := cmd.Flags().Changed("ports")
+		if explicitPorts {
+			if err := validatePorts(hostPorts); err != nil {
+				return "", nil, err
+			}
+			if err := replaceTunnelPorts(client, args[0], hostPorts); err != nil {
+				return "", nil, err
+			}
+			return args[0], hostPorts, nil
+		}
 		if _, _, err := listTunnelPorts(client, args[0]); err != nil {
 			return "", nil, err
 		}
+		// Without -p, return nil so the Host refreshes the port set at runtime
+		// through the REST API (Issue #50).
 		return args[0], nil, nil
 	}
 

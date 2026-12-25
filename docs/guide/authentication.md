@@ -21,18 +21,22 @@ The CLI opens a browser to walk you through authentication and saves your login 
 
 For dedicated service accounts or automated tasks, you can log in directly with an API key:
 
-```bash
-devbridge auth login --api-key "$HW_API_KEY"
-```
-
-You can also inject it through an environment variable, and the CLI reads it automatically:
+The safest way is to inject the key without putting it in the command line:
 
 ```bash
+# Environment variable (for example, populated by your secrets manager)
 export HW_API_KEY="your-api-key"
 devbridge auth login
+
+# Or pipe the key through stdin
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
-Don't write a real API key directly into commands, scripts, or pipeline definitions. Inject it through a protected environment variable or a secrets service instead.
+`auth login` checks `--api-key` first, then `HW_API_KEY`, then a non-terminal stdin.
+The `--api-key` flag remains available for compatibility, but a key in the command line is
+visible in shell history and process arguments (`ps` / `/proc/<pid>/cmdline`).
+Don't write a real API key directly into commands, scripts, or pipeline definitions. Inject it
+through a protected environment variable or a secrets service instead.
 
 ### Get an API key
 
@@ -46,19 +50,16 @@ After creating a new API key on that page, copy it and inject it through the `HW
 
 In environments without a desktop or browser, such as containers, SSH sessions, and CI runners, use an API key instead of interactive login.
 
-On Linux, when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, `devbridge auth login` detects the missing graphical session, skips opening a browser, and immediately exits with a hint that includes the API key management page and an `--api-key` example. When a graphical session exists but no browser can be opened, or the login callback times out, the CLI also prints the API key guidance.
+On Linux, when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, `devbridge auth login` detects the missing graphical session, skips opening a browser, and immediately exits with a hint that includes the API key management page and the `HW_API_KEY` / stdin options. When a graphical session exists but no browser can be opened, or the login callback times out, the CLI also prints the API key guidance.
 
 For automated or sandboxed environments:
 
 ```bash
 export HW_API_KEY="your-api-key"
 devbridge auth login
-```
 
-or pass the key directly:
-
-```bash
-devbridge auth login --api-key "$HW_API_KEY"
+# Or avoid shell history as well by piping the key on stdin:
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 You can create an API key in advance on the [API key management page](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey), inject it as a protected environment variable in CI, and avoid interactive login entirely.

@@ -36,13 +36,17 @@ func DetectSystemLang() Lang {
 			}
 		}
 	}
-	r, _, callErr := procGetUserDefaultUILanguage.Call()
-	if callErr != nil && !strings.HasPrefix(callErr.Error(), "Attempting to call") {
-		// Call errors for this stable Win32 API are practically unreachable;
-		// fall through to the default (English) language on failure.
-		return EN
-	}
-	langID := uint16(r)
+	// syscall.Proc.Call always returns a non-nil error built from GetLastError,
+	// even when the call succeeds ("The operation completed successfully.",
+	// Errno(0)) or when GetLastError still holds a stale value. The API does not
+	// report failure through GetLastError, so success must be judged only by the
+	// returned LANGID.
+	r, _, _ := procGetUserDefaultUILanguage.Call()
+	return langFromLANGID(uint16(r))
+}
+
+// langFromLANGID maps a Win32 LANGID to a supported UI language, defaulting to English.
+func langFromLANGID(langID uint16) Lang {
 	if langID&primaryLangMask == langChineseSimplified {
 		return ZH
 	}

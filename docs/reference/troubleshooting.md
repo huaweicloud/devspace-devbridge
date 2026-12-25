@@ -107,7 +107,18 @@ Confirm:
 - the local port on the Connect device isn't in use
 - the port protocol matches the local service on the Host side
 
-Connect's automatic reconnection only handles brief network interruptions; it can't recover tunnels that have been deleted or expired.
+Connect's automatic reconnection handles brief network interruptions and Host registration races after a gateway restart; it can't recover tunnels that have been deleted or expired.
+
+### Connect WebSocket close codes
+
+The gateway reports tunnel state through WebSocket application close codes:
+
+| Close code | Meaning                                                                            | Connect behavior                                                                                                                                                                                                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `4002`     | Tunnel not found (older gateways may also send this while the Host is registering) | If this process has connected before, or a one-time tunnel existence probe succeeds, Connect retries with the normal bounded backoff (at most 5 consecutive failures) and resumes local listeners after the Host registers. If the tunnel really is missing or the probe fails, Connect exits immediately. |
+| `4004`     | Host offline: the tunnel exists but no Host has registered yet                     | Connect retries with the same bounded backoff and exits after the attempts are exhausted. Older gateways may send policy violation `1008` with reason `host offline`, which has the same meaning.                                                                                                          |
+
+This matches the HTTP `503` + `Retry-After` + `host offline` contract for a tunnel with an offline Host tracked in issue #50. A missing or expired tunnel still fails fast instead of entering the retry loop.
 
 ## Public URL returns 404 or 503
 

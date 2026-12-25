@@ -22,18 +22,21 @@ CLI 会打开浏览器引导你完成身份认证，并将登录凭证保存到�
 
 固定服务账号或自动化任务可以使用 API Key 直接登录：
 
-```bash
-devbridge auth login --api-key "$HW_API_KEY"
-```
-
-也可以通过环境变量注入，CLI 会自动读取：
+建议通过环境变量或 stdin 注入，避免把密钥写进命令行：
 
 ```bash
+# 环境变量（例如由密钥管理工具注入）
 export HW_API_KEY="your-api-key"
 devbridge auth login
+
+# 或通过 stdin 管道
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
-不要把真实 API Key 直接写进命令、脚本或流水线定义。应通过受保护的环境变量或密钥服务注入。
+`auth login` 按 `--api-key`、`HW_API_KEY`、非终端 stdin 的顺序取第一个可用的密钥。
+`--api-key` 仍然保留以兼容旧脚本，但密钥会出现在命令行历史和进程参数（`ps` /
+`/proc/<pid>/cmdline`）中。不要把真实 API Key 直接写进命令、脚本或流水线定义。应通过受保护的
+环境变量或密钥服务注入。
 
 ### 获取 API Key
 
@@ -47,19 +50,16 @@ devbridge auth login
 
 容器、SSH 会话、CI Runner 等没有桌面或浏览器的环境，请使用 API Key 而非交互登录。
 
-在 Linux 上，若 `DISPLAY` 与 `WAYLAND_DISPLAY` 均未设置，`devbridge auth login` 会检测到没有图形会话，跳过打开浏览器并立即退出，同时输出包含 API Key 管理页面链接与 `--api-key` 示例的提示。若存在图形会话但无法打开浏览器，或登录回调超时，CLI 同样会输出 API Key 引导信息。
+在 Linux 上，若 `DISPLAY` 与 `WAYLAND_DISPLAY` 均未设置，`devbridge auth login` 会检测到没有图形会话，跳过打开浏览器并立即退出，同时输出包含 API Key 管理页面链接与 `HW_API_KEY` / stdin 用法的提示。若存在图形会话但无法打开浏览器，或登录回调超时，CLI 同样会输出 API Key 引导信息。
 
 自动化或沙箱环境中建议这样使用：
 
 ```bash
 export HW_API_KEY="your-api-key"
 devbridge auth login
-```
 
-或直接通过参数传入：
-
-```bash
-devbridge auth login --api-key "$HW_API_KEY"
+# 如果连 shell 历史也不想留，可用 stdin 管道：
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 可以提前在 [API Key 管理页面](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey) 创建 API Key，在 CI 中通过受保护的环境变量注入，从而无需交互登录。

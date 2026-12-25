@@ -12,9 +12,8 @@
 #   7. API Key 加密存储（AES-256-GCM + PBKDF2-SHA256，密钥从 machine-id 派生）
 #
 # 用法：
-#   ./setup-devbridge-ssh.sh --api-key <YOUR_API_KEY>
-#   ./setup-devbridge-ssh.sh --api-key <KEY> --plaintext   # 明文存储 API Key
-#   HW_API_KEY=<key> ./setup-devbridge-ssh.sh
+#   ./setup-devbridge-ssh.sh --api-key <YOUR_API_KEY>   # 会进入 shell 历史，不推荐
+#   HW_API_KEY=<key> ./setup-devbridge-ssh.sh           # 推荐：密钥不进 argv/历史
 #   ./setup-devbridge-ssh.sh    # 交互式输入 API Key
 #=============================================================================
 set -euo pipefail
@@ -115,6 +114,27 @@ if [[ -z "$API_KEY" ]]; then
 fi
 [[ -z "$API_KEY" ]] && { log_error "API Key 不能为空"; exit 1; }
 log_info "API Key 已获取"
+
+# 通过环境变量把 API Key 交给 CLI，避免出现在进程 argv（ps / /proc/<pid>/cmdline）。
+# 安装器可能先拿到尚未支持环境变量登录的旧版 CLI，因此探测帮助文案后保留回退路径。
+cli_supports_env_login() {
+    local help
+    help=$(devbridge auth login --help 2>&1 || true)
+    case "$help" in
+        *HW_API_KEY*) return 0 ;;
+    esac
+    return 1
+}
+
+login_with_api_key() {
+    local key="$1"
+    if cli_supports_env_login; then
+        HW_API_KEY="$key" devbridge auth login
+        return $?
+    fi
+    log_warn "当前 CLI 不支持从环境变量读取 API Key，回退 --api-key（密钥会短暂出现在进程参数中，建议升级 CLI）"
+    devbridge auth login --api-key "$key"
+}
 
 # ========== Step 1: 前置检查 ==========
 log_step "1/7 前置检查"
@@ -254,12 +274,12 @@ fi
 if [[ "$ALREADY_LOGGED_IN" == "true" && "$KEY_CHANGED" == "true" ]]; then
     log_info "检测到 API Key 变更，切换账号..."
     devbridge auth logout 2>/dev/null || true
-    devbridge auth login --api-key "$API_KEY" || true
+    login_with_api_key "$API_KEY" || true
 elif [[ "$ALREADY_LOGGED_IN" == "true" && "$KEY_CHANGED" == "false" ]]; then
     log_info "已登录且 key 未变，跳过登录"
 else
     log_info "使用 API Key 登录..."
-    devbridge auth login --api-key "$API_KEY" || true
+    login_with_api_key "$API_KEY" || true
 fi
 
 # 统一验证登录结果
@@ -394,6 +414,26 @@ print(pt.decode(), end='')
 " 2>/dev/null
 }
 
+# 通过环境变量把 API Key 交给 CLI（旧版 CLI 探测失败时回退 --api-key）。
+cli_supports_env_login() {
+    local help
+    help=$(devbridge auth login --help 2>&1 || true)
+    case "$help" in
+        *HW_API_KEY*) return 0 ;;
+    esac
+    return 1
+}
+
+login_with_api_key() {
+    local key="$1"
+    if cli_supports_env_login; then
+        HW_API_KEY="$key" devbridge auth login
+        return $?
+    fi
+    echo "$LOG_PREFIX 当前 CLI 不支持从环境变量读取 API Key，回退 --api-key（建议升级 CLI）" >&2
+    devbridge auth login --api-key "$key"
+}
+
 if [[ ! -f "$CONFIG_FILE" ]]; then
     echo "$LOG_PREFIX 配置文件不存在: $CONFIG_FILE" >&2; exit 1
 fi
@@ -429,7 +469,7 @@ if devbridge auth status 2>&1 | grep -qi "not logged in\|未登录"; then
     if [[ -z "$API_KEY" ]]; then
         echo "$LOG_PREFIX 无 API Key，无法登录" >&2; exit 1
     fi
-    if ! devbridge auth login --api-key "$API_KEY" 2>/dev/null; then
+    if ! login_with_api_key "$API_KEY" 2>/dev/null; then
         echo "$LOG_PREFIX API Key 登录失败" >&2; exit 1
     fi
     echo "$LOG_PREFIX 重新登录成功" >&2

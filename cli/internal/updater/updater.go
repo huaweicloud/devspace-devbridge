@@ -35,8 +35,7 @@ func installCommand() string {
 		obsInstallSh, gitCodeInstallSh, githubInstallSh)
 }
 
-// FormatError renders command errors for display. Upgrade-required errors are
-// turned into an upgrade prompt matching the previous version-check notice.
+// FormatError renders command errors, turning upgrade-required errors into an upgrade prompt.
 func FormatError(err error) string {
 	var ue *devbridge.UpgradeRequiredError
 	if errors.As(err, &ue) {

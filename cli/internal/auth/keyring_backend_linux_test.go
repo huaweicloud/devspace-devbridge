@@ -18,37 +18,11 @@ import (
 	"huawei.com/devbridge/internal/config"
 )
 
-// keyringHelperEnv marks the re-exec'd child process that runs the behaviour
-// assertions in a pristine memory state (fresh process = fresh sync.Once for
-// the keyringBusOnce probe).
+// keyringHelperEnv marks the re-exec'd child process that runs the headless checks.
 const keyringHelperEnv = "AUTH_KEYRING_HELPER_PROCESS"
 
-// TestKeyringBackendHeadless proves the dbus-daemon leak fix end-to-end and,
-// critically, does so WITHOUT ever touching a real session keyring.
-//
-// The child process is started with a HOME pointing at a throwaway directory
-// and DBUS_SESSION_BUS_ADDRESS pointing at a nonexistent unix socket. That pair
-// deterministically reproduces a headless environment on every host:
-//
-//   - The config file lives under the throwaway HOME, so StoreCredential's
-//     file-fallback path never writes the caller's real ~/.huawei config.
-//   - The nonexistent bus address makes godbus's Dial fail, so
-//     keyringBackendUsable() returns false without consulting /run/user/<uid>/bus
-//     or autolaunching dbus-launch, and StoreCredential never reaches keyring.Set
-//     (which would otherwise write the host's real D-Bus secret service).
-//
-// Three invariants are asserted inside the child:
-//
-//  1. keyringBackendUsable() returns false.
-//  2. StoreCredential/LoadCredential round-trip through the config file.
-//  3. No dbus-daemon process is forked (counted via /proc before the probe and
-//     after the credential round-trip).
-//
-// The first version of this test set DBUS_SESSION_BUS_ADDRESS to an empty
-// string, which still let godbus fall through to tryDiscoverDbusSessionBusAddress
-// and find /run/user/<uid>/bus on a desktop — the probe then returned true and
-// StoreCredential(..., "ci-test-api-key") wrote a garbage entry into the host's
-// real gnome-keyring. The nonexistent-address approach below closes that hole.
+// TestKeyringBackendHeadless checks in a child process that a headless host falls
+// back to the config file without spawning dbus-daemon or touching the real keyring.
 func TestKeyringBackendHeadless(t *testing.T) {
 	if os.Getenv(keyringHelperEnv) == "1" {
 		runHeadlessAssertions(t)
@@ -80,8 +54,6 @@ func TestKeyringBackendHeadless(t *testing.T) {
 	}
 }
 
-// runHeadlessAssertions executes the real behaviour checks in the re-exec'd
-// child process and reports its observations on stdout for the parent to parse.
 func runHeadlessAssertions(t *testing.T) {
 	before := countDbusDaemons()
 
@@ -129,9 +101,7 @@ func runHeadlessAssertions(t *testing.T) {
 	}
 }
 
-// countDbusDaemons counts processes whose /proc/<pid>/comm is exactly
-// "dbus-daemon". Returns -1 if /proc cannot be read (assertions then degrade
-// harmlessly because both sides read -1).
+// countDbusDaemons counts dbus-daemon processes, returning -1 if /proc is unreadable.
 func countDbusDaemons() int {
 	entries, err := os.ReadDir("/proc")
 	if err != nil {

@@ -14,8 +14,6 @@ import (
 	"github.com/coder/websocket"
 )
 
-const expectedSubprotocolCount = 2 // devbridge-v1 + jwt-token
-
 func TestParseSSHCloseError(t *testing.T) {
 	tests := []struct {
 		name string
@@ -36,6 +34,16 @@ func TestParseSSHCloseError(t *testing.T) {
 			name: "duplicate host",
 			err:  websocket.CloseError{Code: closeCodeDuplicateHost, Reason: "tunnel abc already registered"},
 			want: ErrDuplicateHost,
+		},
+		{
+			name: "host offline",
+			err:  websocket.CloseError{Code: closeCodeHostOffline, Reason: "host offline"},
+			want: ErrHostOffline,
+		},
+		{
+			name: "policy violation mapping for host offline",
+			err:  websocket.CloseError{Code: websocket.StatusPolicyViolation, Reason: "Host Offline"},
+			want: ErrHostOffline,
 		},
 		{
 			name: "unknown close code passes through",
@@ -62,14 +70,13 @@ func TestParseSSHCloseError(t *testing.T) {
 	}
 }
 
-// assertCloseErrorEqual compares a parseSSHCloseError result against the
-// wanted error: sentinel errors match via errors.Is, other errors by value
-// or CloseError structure.
+// assertCloseErrorEqual compares errors via errors.Is, or by value or CloseError structure.
 func assertCloseErrorEqual(t *testing.T, got, want error) {
 	t.Helper()
 	if errors.Is(want, ErrQuotaExceeded) ||
 		errors.Is(want, ErrTunnelNotFound) ||
-		errors.Is(want, ErrDuplicateHost) {
+		errors.Is(want, ErrDuplicateHost) ||
+		errors.Is(want, ErrHostOffline) {
 		if !errors.Is(got, want) {
 			t.Fatalf("parseSSHCloseError() = %v, want %v", got, want)
 		}
@@ -151,6 +158,8 @@ func TestParseRetryAfter(t *testing.T) {
 		})
 	}
 }
+
+const expectedSubprotocolCount = 2 // devbridge-v1 + jwt-token
 
 func TestBuildWSHeader(t *testing.T) {
 	hdr, sub := buildWSHeader("jwt-token", "api-key", http.Header{

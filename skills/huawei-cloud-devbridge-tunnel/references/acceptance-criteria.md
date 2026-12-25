@@ -53,7 +53,7 @@ command not found: devbridge
 **Steps:**
 1. Run `devbridge auth status`.
 
-**Pass criteria:** Output indicates "Logged in" and includes account information. For automation, login with an API Key: `devbridge auth login --api-key "$HW_API_KEY"`.
+**Pass criteria:** Output indicates "Logged in" and includes account information. For automation, login with an API Key via the environment (`export HW_API_KEY="<key>"; devbridge auth login`) or stdin (`printf '%s' "$HW_API_KEY" | devbridge auth login`), keeping the secret out of process argv.
 
 **Fail criteria:** Output indicates "Not logged in" or command fails.
 

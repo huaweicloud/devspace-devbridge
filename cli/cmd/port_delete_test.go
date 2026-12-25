@@ -25,8 +25,7 @@ const (
 	portDeleteTestPort     = 8080
 )
 
-// portDeleteTestHome isolates HOME (and the Windows equivalent used by
-// os.UserHomeDir) so the CLI config file never touches the real user config.
+// portDeleteTestHome isolates HOME so the CLI config never touches the real user config.
 func portDeleteTestHome(t *testing.T) {
 	t.Helper()
 	home := t.TempDir()
@@ -34,8 +33,7 @@ func portDeleteTestHome(t *testing.T) {
 	t.Setenv("USERPROFILE", home)
 }
 
-// newPortDeleteTestServer records DELETE request paths and answers with the
-// given statuses (default 200).
+// newPortDeleteTestServer records DELETE paths and answers with the given statuses (default 200).
 func newPortDeleteTestServer(t *testing.T, statuses ...int) (*httptest.Server, *[]string) {
 	t.Helper()
 	paths := []string{}
@@ -64,8 +62,7 @@ func redirectPortDeleteServer(t *testing.T, srv *httptest.Server) {
 	t.Cleanup(func() { config.DefaultServerDomain = old })
 }
 
-// stubPortDeleteClient replaces the SDK client factory with one bound to the
-// redirected test server (no credentials needed).
+// stubPortDeleteClient points the SDK client factory at the test server.
 func stubPortDeleteClient(t *testing.T) {
 	t.Helper()
 	old := newSDKClient
@@ -73,9 +70,7 @@ func stubPortDeleteClient(t *testing.T) {
 	t.Cleanup(func() { newSDKClient = old })
 }
 
-// runPortDelete executes portDeleteCmd.RunE under controlled conditions:
-// flagArgs are parsed as CLI flags, tty controls TTY detection, and answer
-// (possibly empty) is served to the confirmation reader.
+// runPortDelete runs portDeleteCmd.RunE with controlled flags, TTY and confirmation answer.
 func runPortDelete(t *testing.T, args, flagArgs []string, tty bool, answer string) (string, error) {
 	t.Helper()
 

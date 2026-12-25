@@ -14,10 +14,9 @@ import (
 )
 
 const (
-	hoursPerDay       = 24   // hours rendered as one day
-	secondsPerHour    = 3600 // unix seconds in one hour
-	durationPrecision = 10   // fractional digit when rounding durations
-	padKeyGap         = 5    // blank column between key and value
+	hoursPerDay       = 24 // hours rendered as one day
+	durationPrecision = 10 // fractional digit when rounding durations
+	padKeyGap         = 5  // blank column between key and value
 )
 
 // kvPair is a key/value column pair rendered by printKV.
@@ -36,8 +35,7 @@ func printKV(kv kvPair) {
 	}
 }
 
-// computeColumnWidths returns the display width each table column needs,
-// accounting for the header row and every cell (wide runes count double).
+// computeColumnWidths returns the display width of each table column, counting wide runes as two cells.
 func computeColumnWidths(headers []string, rows [][]string) []int {
 	colWidths := make([]int, len(headers))
 	for i, h := range headers {
@@ -56,8 +54,7 @@ func computeColumnWidths(headers []string, rows [][]string) []int {
 	return colWidths
 }
 
-// printTableRow prints one padded table row (header or data) with two-space
-// column separators.
+// printTableRow prints one padded table row.
 func printTableRow(cells []string, colWidths []int, isHeader bool) {
 	for i, cell := range cells {
 		if i < len(colWidths) {
@@ -89,14 +86,11 @@ func formatTunnelRemaining(expireAt int64) string {
 	if remaining <= 0 {
 		return i18n.T(i18n.Msg.Common.Expired)
 	}
-	return formatDuration(float64(remaining) / secondsPerHour)
+	return formatDuration(float64(remaining) / time.Hour.Seconds())
 }
 
-// formatDuration renders an hour count with day/hour units, rounding up
-// (ceiling) to 0.1 hour before choosing the unit. Ceiling first keeps a
-// 24-hour tunnel consistent between create (static: exactly 24h -> 1 day) and
-// show/list (remaining: 24h minus a few seconds -> would otherwise round to
-// 24 hours).
+// formatDuration renders an hour count in days or hours, rounding up to 0.1 hour
+// first so a 24-hour tunnel shows as 1 day from both create and show/list.
 func formatDuration(hours float64) string {
 	rounded := math.Ceil(hours*durationPrecision) / durationPrecision
 	if rounded >= hoursPerDay {
@@ -134,5 +128,5 @@ func formatTime(ts int64) string {
 	if ts == 0 {
 		return "-"
 	}
-	return time.Unix(ts, 0).Format("2006-01-02 15:04:05")
+	return time.Unix(ts, 0).Format(time.DateTime)
 }

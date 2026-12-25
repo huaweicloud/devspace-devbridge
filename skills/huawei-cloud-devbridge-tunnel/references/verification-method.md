@@ -74,7 +74,9 @@ devbridge auth login
 
 # Automation: API Key login
 export HW_API_KEY="<your-api-key>"
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
+# Or pipe the key on stdin instead of exporting it:
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ## Step 3: Verify Tunnel Creation

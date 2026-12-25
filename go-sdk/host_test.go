@@ -519,4 +519,7 @@ func TestHostAbortDecisionTerminalErrors(t *testing.T) {
 	if decision(errors.New("transient network error")) {
 		t.Fatal("transient error must be retried")
 	}
+	if decision(ErrHostOffline) {
+		t.Fatal("host offline must be retried")
+	}
 }

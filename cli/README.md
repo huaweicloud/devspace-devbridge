@@ -12,7 +12,7 @@ A CLI tool for Huawei Cloud DevStation remote tunnel port forwarding. It impleme
 - **Connect mode**: Connect to a tunnel on the remote gateway and create a local TCP Listener to forward ports
 - **Quota query**: View account quotas and usage (tunnel count, port count, bandwidth, traffic, connection count, etc.)
 - **Debugging tools**: Built-in HTTP echo service and URI ping probe for verifying tunnel connectivity
-- **Multiple authentication methods**: Supports Huawei Cloud SSO browser login, API Key command-line arguments, and environment variables
+- **Multiple authentication methods**: Supports Huawei Cloud SSO browser login plus API Key login via environment variable, stdin, or `--api-key`
 - **Secure credential storage**: Prefers the system Keyring, falls back to a config file when unavailable
 - **Automatic reconnection on disconnect**: Host side uses exponential backoff with full-jitter retries; Connect side auto-reconnects up to 5 times; the SSH layer supports session resumption
 - **Direct token passing**: Host/Connect support passing a JWT directly, skipping API calls — suitable for offline or restricted environments
@@ -91,8 +91,12 @@ Install directory: `~/.huawei/bin/`, config directory: `~/.huawei/devbridge/`
 # Huawei Cloud SSO browser login (default)
 devbridge auth login
 
-# Login with API Key
-devbridge auth login --api-key YOUR_API_KEY
+# Login with an API Key from a protected environment variable
+export HW_API_KEY=your_api_key
+devbridge auth login
+
+# Or pipe the key on stdin (also keeps it out of argv)
+printf '%s' "$HW_API_KEY" | devbridge auth login
 
 # View login status
 devbridge auth status
@@ -101,11 +105,10 @@ devbridge auth status
 devbridge auth logout
 ```
 
-You can also provide credentials via environment variables:
-
-```bash
-export HW_API_KEY=your_api_key
-```
+`auth login` honors API keys in this order: `--api-key` flag, `HW_API_KEY`
+environment variable, then piped stdin when stdin is not a terminal. Passing
+the key on the command line still works for backward compatibility, but it is
+visible in shell history and process arguments.
 
 ### Language Switching
 

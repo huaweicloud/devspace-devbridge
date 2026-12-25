@@ -23,15 +23,7 @@ type PingResult struct {
 	Err        error
 }
 
-// PingURI probes a URI and classifies the outcome into one of three layers:
-// tunneled-service/gateway answered (an HTTP status), the transport broke
-// (tunnel disconnected), or the request never reached the tunnel infrastructure
-// (no X-Served-By on a 4xx/5xx response). It no longer fakes "Bad Gateway" /
-// "Gateway Timeout" for transport failures, which were indistinguishable from a
-// real gateway 502/504.
-// pingClient is shared across ping probes. DisableKeepAlives closes each
-// connection after use so a long-running `devbridge ping` does not leak idle
-// TCP connections or transports.
+// pingClient disables keep-alives so a long-running ping does not leak idle connections.
 var pingClient = &http.Client{
 	Transport: &http.Transport{
 		Proxy:             http.ProxyFromEnvironment,
@@ -39,8 +31,7 @@ var pingClient = &http.Client{
 	},
 }
 
-// PingURI probes the URI with the given timeout and classifies the result:
-// served-by-tunnel success, gateway/service error, or transport failure.
+// PingURI probes the URI with the given timeout and classifies the outcome.
 func PingURI(ctx context.Context, rawURI string, timeout time.Duration) *PingResult {
 	result := &PingResult{}
 	start := time.Now()

@@ -19,10 +19,7 @@ import (
 )
 
 const (
-	// authCheckPath points at the dedicated API-key validation endpoint on the
-	// v1 backend. /v1/api-keys/check is implemented by mgmt-service and shared
-	// with relay-gateway and bridge-service; it validates the X-API-Key header
-	// and returns 200 when the key is valid and 401 when it is not.
+	// authCheckPath is the API-key validation endpoint (/v1/api-keys/check).
 	authCheckPath = config.RelayControllerPath + "/api-keys/check"
 	headerXAPIKey = "X-API-Key"
 )
@@ -41,13 +38,14 @@ var verifyClient = &http.Client{
 	Timeout: verifyTimeout,
 }
 
-// VerifyAPIKey validates the API Key; a 200 response means it is valid.
+// VerifyAPIKey validates the API Key on the NS endpoint; a 200 or 204 response
+// means it is valid.
 func VerifyAPIKey(apiKey string) error {
 	if apiKey == "" {
 		return errAPIKeyInvalid
 	}
 
-	url := strings.TrimRight(config.DefaultServerDomain, "/") + authCheckPath
+	url := strings.TrimRight(config.ResolveAuthCheckDomain(), "/") + authCheckPath
 	req, err := http.NewRequest(http.MethodPost, url, nil)
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.VerifyRequestFailed), err)

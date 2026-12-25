@@ -17,8 +17,7 @@ func SetOverrideAPIKey(key string) {
 	overrideAPIKey = key
 }
 
-// ReadValidAPIKey returns the stored credential when it is present and its
-// API key still verifies against the server; nil otherwise.
+// ReadValidAPIKey returns the stored credential when its API key still verifies; otherwise nil.
 func ReadValidAPIKey() *Credential {
 	cred := readValidAPIKey()
 	if cred != nil && slog.Default().Enabled(context.Background(), slog.LevelDebug) {

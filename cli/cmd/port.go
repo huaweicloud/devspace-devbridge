@@ -35,9 +35,7 @@ func validateProtocolLocal(protocol string) error {
 	return nil
 }
 
-// resolveAllowAnon resolves --allow-anonymous / --deny-anonymous into the
-// allow-anonymous boolean. It returns (nil, nil) when neither flag is set,
-// meaning "leave unchanged", and an error when both flags are set.
+// resolveAllowAnon returns nil when neither allow flag is set, and fails when both are.
 func resolveAllowAnon(cmd *cobra.Command) (*bool, error) {
 	allowSet := cmd.Flags().Changed("allow-anonymous")
 	denySet := cmd.Flags().Changed("deny-anonymous")
@@ -200,9 +198,7 @@ var portDeleteCmd = &cobra.Command{
 	}),
 }
 
-// printPortChangeHint tells the user how the port change reaches a running
-// Host. Dynamic port mode picks it up at runtime; explicit-port (static) mode
-// requires a restart, and the exact restart command is shown.
+// printPortChangeHint tells the user how a port change reaches a running Host.
 func printPortChangeHint(tunnelID string) {
 	fmt.Printf(i18n.T(i18n.Msg.Port.PortChangeHint)+"\n", tunnelID)
 }

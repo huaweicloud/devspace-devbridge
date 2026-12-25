@@ -46,7 +46,7 @@ DevBridge is a development tunnel service that allows developers to expose local
 | Item | Requirement |
 |------|-------------|
 | CLI version | **v0.2.x+** (installed from official channel, e.g. 1.0.0-release / 0.3.0-release / 0.2.2-release) |
-| Authentication | **API Key** (`devbridge auth login --api-key` or env `HW_API_KEY`) or interactive login |
+| Authentication | **API Key** (env `HW_API_KEY` or stdin to `devbridge auth login`) or interactive login |
 | Tunnel domain | New cluster domain (`devbridge-s2.hwtunnel.com` etc.), shown in `devbridge host` output |
 | Old versions | v0.1.x is NOT supported — AK/SK auth flags removed, old domain no longer connects |
 
@@ -78,7 +78,7 @@ DevBridge is a development tunnel service that allows developers to expose local
 | `db_ping` | `devbridge ping` | Ping a URI to test connectivity |
 | `db_version` | `devbridge version` | Show CLI version |
 | `db_auth_status` | `devbridge auth status` | Check auth status |
-| `db_auth_login` | `devbridge auth login` | Login (interactive or `--api-key`) |
+| `db_auth_login` | `devbridge auth login` | Login (interactive, or API key from env/stdin) |
 | `db_tunnel_url` | — | Get tunnel public URL from host log (authoritative, do not construct manually) |
 | `db_processes` | — | List running host/connect processes |
 | `db_process_stop` | — | Stop a host/connect process by PID |
@@ -97,7 +97,7 @@ db_init
 
 For automation environments, use an **API Key** (see [references/iam-policies.md](references/iam-policies.md)). API Keys are created at the DevBridge management page: `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
 
-> **无浏览器环境（容器、SSH、CI Runner）：** 使用 API Key 登录。`devbridge auth login` 在检测到没有图形会话时会跳过浏览器等待并直接提示 `--api-key` 用法；登录回调超时也会提示 API Key 替代方案。
+> **无浏览器环境（容器、SSH、CI Runner）：** 使用 API Key 登录。`devbridge auth login` 在检测到没有图形会话时会跳过浏览器等待，并提示改用 `HW_API_KEY` 或 stdin 传入密钥；登录回调超时也会给出同样的引导。
 
 > **Install script note**: in non-interactive / headless environments, always pass `-s` (silent) to the install script: `... | bash -s -- -s`. Without it, the script may prompt "overwrite?" reading `/dev/tty` and fail where no terminal exists.
 
@@ -112,7 +112,7 @@ For automation environments, use an **API Key** (see [references/iam-policies.md
 
 When any DevBridge command fails due to invalid or missing credentials:
 
-1. Check `devbridge auth status` — if not logged in, log in (interactive or `--api-key`).
+1. Check `devbridge auth status` — if not logged in, log in interactively or provide the API key via `HW_API_KEY` / stdin.
 2. If using an API Key, verify it exists and is not expired/deleted: re-create at the API Key management page and inject via `HW_API_KEY`.
 3. Read [references/iam-policies.md](references/iam-policies.md) for guidance.
 4. Pause execution and wait for the user to confirm credentials have been updated before retrying.
@@ -193,7 +193,8 @@ export PATH="$HOME/.huawei/bin:$PATH"
 source <skill_directory>/scripts/devbridge_cmd.sh
 db_init                       # 只读检查自动执行；安装/升级/登录会先请求同意
 devbridge auth status         # 已登录即可直接继续；未登录时按提示引导用户完成登录
-devbridge auth login --api-key "$HW_API_KEY"   # 仅在取得同意、且密钥来自环境变量时使用
+HW_API_KEY="$HW_API_KEY" devbridge auth login   # 仅在取得同意后登录；密钥不进入 argv
+# 也可用：printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ### Step 3: Create a Tunnel
@@ -306,9 +307,9 @@ db_delete <tunnelId>            # Delete tunnel (prompts for confirmation; --yes
 
 | Command | Description |
 |---------|-------------|
-| `devbridge auth login` | Interactive login (opens browser). |
-| `devbridge auth login --api-key "$HW_API_KEY"` | Login with API Key read from an environment variable (never pass a literal key on the command line). |
-| `devbridge auth login` | Login using the API Key already exported in `HW_API_KEY` / `DEVBRIDGE_API_KEY`. |
+| `devbridge auth login` | Interactive login (opens browser), or login with `HW_API_KEY` when it is set. |
+| `printf '%s' "$HW_API_KEY" \| devbridge auth login` | Pipe the API key through stdin (keeps it out of argv and shell history). |
+| `devbridge auth login --api-key <key>` | Legacy flag; the key is visible in shell history and process argv, so prefer env or stdin. |
 | `devbridge auth status` | Check current login status. |
 | `devbridge auth logout` | Clear local credentials. |
 
@@ -347,10 +348,10 @@ db_delete <tunnelId>            # Delete tunnel (prompts for confirmation; --yes
 |---------|-------------|
 | `db_host <tunnelId>` | Host all configured ports of an existing tunnel. |
 | `devbridge host -p 8080 -e 8` | Create a temporary tunnel and host immediately. |
-| `devbridge host <tunnelId> --api-key "$HW_API_KEY"` | Host using an API Key taken from an environment variable. |
+| `HW_API_KEY="$HW_API_KEY" devbridge host <tunnelId>` | Host using an API Key taken from an environment variable (the key stays out of argv). |
 | `devbridge host <tunnelId> --token "$DEVBRIDGE_TOKEN"` | Host using a JWT taken from an environment variable. |
 | `db_connect <tunnelId>` | Connect to a tunnel and establish local port mapping. |
-| `devbridge connect <tunnelId> --api-key "$HW_API_KEY"` | Connect using an API Key taken from an environment variable. |
+| `HW_API_KEY="$HW_API_KEY" devbridge connect <tunnelId>` | Connect using an API Key taken from an environment variable (the key stays out of argv). |
 
 ### Diagnostics
 
@@ -384,7 +385,7 @@ Confirm the resolved values (tunnel name, port, protocol, expiration, anonymous 
 
 > **Destructive operations** (`db_delete`, `db_delete_all`, `db_port_delete`) always require explicit confirmation: list the affected tunnel/port first, then wait for the user to type `yes` (or pass `--yes` only in approved automation via `DEVBRIDGE_YES=1`). `db_delete_all` additionally requires typing the phrase `delete-all` at the skill layer. After confirmation, the wrapper passes the CLI's native `--yes` flag when the installed CLI supports it.
 
-> **Credential handling**: pass secrets through environment variables (`HW_API_KEY`, `DEVBRIDGE_API_KEY`, `DEVBRIDGE_TOKEN`). Command-line flags are visible in process argv and shell history, so avoid literal keys/tokens in `--api-key` / `--token`.
+> **Credential handling**: pass secrets through environment variables (`HW_API_KEY`, `DEVBRIDGE_API_KEY`, `DEVBRIDGE_TOKEN`) or pipe the login API key through stdin. Command-line flags are visible in process argv and shell history, so avoid literal keys/tokens in `--api-key` / `--token`.
 
 ## Output Format
 
@@ -481,7 +482,7 @@ db_tunnel_url <tunnelId> # Public URL accessible
 
 ### Security
 
-- **Never hardcode an API Key in scripts, logs, or config files.** Read it from `HW_API_KEY` / `DEVBRIDGE_API_KEY` at runtime; avoid literal `--api-key` values because argv is visible to other local processes.
+- **Never hardcode an API Key in scripts, logs, or config files.** Read it from `HW_API_KEY` / `DEVBRIDGE_API_KEY` at runtime, or pipe it to `devbridge auth login` on stdin. A key passed through `--api-key` is visible in argv and shell history.
 - **Tunnel tokens are sensitive** — Do not write them to logs, URLs, code repositories, or long-term config files. Pass them via `DEVBRIDGE_TOKEN` when a JWT is required.
 - **Anonymous access** means anyone with the tunnel address can access the port without DevBridge identity. It stays denied by default; enabling `-a` requires an explicit, separate confirmation and is only for intentionally public content.
 - **`delete-all` is destructive** — It removes every tunnel in the current workspace. List tunnels with `db_list` first, then require the user to type `delete-all` (or pass `--yes` only in approved automation). 共享/复用工作区时尤其要避免连带删除他人隧道。

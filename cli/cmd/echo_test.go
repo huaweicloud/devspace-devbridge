@@ -42,8 +42,7 @@ func TestValidatePingURI(t *testing.T) {
 	}
 }
 
-// A transport-level failure must end the loop immediately with that error
-// (exit code 1) — no further probes are issued.
+// A transport-level failure ends the loop immediately with that error.
 func TestRunPingLoopExitsOnFailure(t *testing.T) {
 	seq := []*netutil.PingResult{
 		{StatusText: "200 OK"},
@@ -81,8 +80,7 @@ func TestRunPingLoopExitsOnFailure(t *testing.T) {
 	}
 }
 
-// Business-level errors (the tunneled service's own 4xx/5xx, Err == nil) keep
-// probing; a recovering tunnel is observed again.
+// Business-level errors keep the loop probing.
 func TestRunPingLoopContinuesAfterBusinessError(t *testing.T) {
 	seq := []*netutil.PingResult{
 		{StatusText: "tunneled service error: HTTP 500"},

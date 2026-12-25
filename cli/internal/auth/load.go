@@ -4,10 +4,13 @@
 
 package auth
 
-import "os"
+import (
+	"os"
+	"strings"
+)
 
 func loadFromEnv() *Credential {
-	apiKey := os.Getenv(envHWAPIKey)
+	apiKey := strings.TrimSpace(os.Getenv(envHWAPIKey))
 	if apiKey == "" {
 		return nil
 	}

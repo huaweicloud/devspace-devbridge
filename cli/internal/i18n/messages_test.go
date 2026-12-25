@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// TestIssue50MessagesNonEmpty ensures the port-change hint and host-status
-// labels shipped for issue #50 exist in both languages.
+// TestIssue50MessagesNonEmpty checks that the port-change hint and host-status labels exist in both languages.
 func TestIssue50MessagesNonEmpty(t *testing.T) {
 	msgs := []Message{
 		Msg.Port.PortChangeHint,
@@ -21,9 +20,7 @@ func TestIssue50MessagesNonEmpty(t *testing.T) {
 	}
 }
 
-// TestPortChangeHintShowsRestartCommand guards the fallback requirement: a
-// successful port change must never be reported without telling the user how a
-// static-mode Host picks it up (an explicit restart command).
+// TestPortChangeHintShowsRestartCommand checks that the hint includes the restart command.
 func TestPortChangeHintShowsRestartCommand(t *testing.T) {
 	cases := []struct {
 		lang string

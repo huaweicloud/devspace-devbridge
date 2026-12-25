@@ -210,7 +210,7 @@ Verify full code semantics against the live API / error message text before buil
 
 Programmatic Host/Connect is normally done through the CLI (`devbridge host` / `devbridge connect`). The CLI supports:
 
-- `--api-key` / `-k` — API Key auth, skip Token issuance (prefer `--api-key "$HW_API_KEY"`)
+- `--api-key` / `-k` — API Key auth, skip Token issuance (prefer exporting `HW_API_KEY` so the key is not in argv)
 - `--token` / `-t` — JWT token auth, skip API and port lookup (tunnel ID required; prefer `--token "$DEVBRIDGE_TOKEN"`)
 
 For detailed behavior, see [cli-command-reference.md](cli-command-reference.md).

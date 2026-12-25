@@ -18,13 +18,11 @@ import (
 var ErrMissingAPIKey = errors.New("missing API key: set it via Config.APIKey or HW_API_KEY env var")
 
 // ErrAuthFailed is the sentinel for terminal authentication failures (expired
-// or invalid token/API key). It is matched with errors.Is so the reconnect loop
-// aborts immediately instead of treating the failure as a retriable network flap.
+// or invalid token/API key), matched with errors.Is.
 var ErrAuthFailed = errors.New("authentication failed")
 
-// AuthFailedError carries the authentication detail while still unwrapping to
-// ErrAuthFailed. StatusCode is the handshake HTTP status when the failure
-// happened during the WebSocket handshake (401/403), or 0 for other paths.
+// AuthFailedError carries authentication details while unwrapping to ErrAuthFailed.
+// StatusCode is the handshake HTTP status (401/403), or 0 for other paths.
 type AuthFailedError struct {
 	StatusCode int
 	Message    string
@@ -44,6 +42,11 @@ func (e *AuthFailedError) Unwrap() error { return ErrAuthFailed }
 // ErrTunnelNotFound reports a tunnel that does not exist (or was closed).
 var ErrTunnelNotFound = errors.New("tunnel not found")
 
+// ErrHostOffline reports that the tunnel exists but no Host has registered yet
+// (gateway close code 4004, or policy violation reason "host offline"). It is
+// transient: retrying can succeed once the Host registers.
+var ErrHostOffline = errors.New("host offline")
+
 // ErrDuplicateHost reports a duplicate host registration on the same tunnel.
 var ErrDuplicateHost = errors.New("host already connected for this tunnel")
 
@@ -51,9 +54,7 @@ var ErrDuplicateHost = errors.New("host already connected for this tunnel")
 var ErrQuotaExceeded = errors.New("account quota exceeded")
 
 // QuotaExceededError carries the gateway's retry hint from a WebSocket 4001
-// close reason (for example "retry after 1s"). It unwraps to ErrQuotaExceeded
-// so errors.Is keeps matching; the reconnect loop still treats quota rejection
-// as terminal, and callers can read RetryAfter to decide when to retry.
+// close reason and unwraps to ErrQuotaExceeded.
 type QuotaExceededError struct {
 	RetryAfter time.Duration
 	Reason     string

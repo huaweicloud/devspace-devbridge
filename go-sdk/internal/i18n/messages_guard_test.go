@@ -4,44 +4,8 @@
 
 package i18n
 
-// Format-string guard for the mechanism gap described in issue #66.
-//
-// Message copy is a printf template, and call sites use it in three shapes:
-//
-//	wrap site     fmt.Errorf(i18n.T(i18n.MsgX), args...)            - the copy
-//	                                                              IS the format string
-//	template site fmt.Errorf("%s: %w", i18n.T(i18n.MsgX), err)      - the copy is a
-//	                                                              plain string argument
-//	display site  statusf/statusln/Sprintf(i18n.T(i18n.MsgX), ...)  - terminal output
-//
-// None of these are checkable by the compiler or by go vet (vet skips a
-// non-constant format string, and the template-site copy is not a format
-// string at all), so four classes of edit land silently:
-//
-//	ZH/EN drift  a placeholder edited on one side only -> "%!d(MISSING)"
-//	             output, or the trailing arguments shift into the wrong verb.
-//	%w -> %v     both are legal verbs and the rendered text is identical, but
-//	             the wrapped error degrades to a plain string: errors.Is and
-//	             errors.As stop matching and the error chain is broken with no
-//	             visible symptom beyond "behaviour changed, logs look normal".
-//	             The same silent break happens for %s, %q and %+v: any verb
-//	             other than %w drops the chain, so the guard resolves the
-//	             static type of every argument (go/types) and requires %w for
-//	             every argument that implements error.
-//	literal %w   a message used as a plain string argument (template site)
-//	             keeps its verbs verbatim, so the user sees "%w" in the text;
-//	             such copy must carry no placeholder at all.
-//	display sink statusln does no formatting, so a placeholder in copy it
-//	             prints reaches the terminal verbatim; statusf/Sprintf render
-//	             "%!x(MISSING)" when the call does not pass matching arguments.
-//
-// messages.go is parsed instead of being copied into a registry, so every
-// package-level Message is covered the moment it is added. The call-site scan
-// type-checks every package of the go-sdk module (export data comes from the
-// regular build cache via `go list -export`, which `go test` has already
-// populated); cli/ carries its own independent i18n table. Any failure of the
-// scan itself is fatal: a guard that silently degrades would pass exactly the
-// regressions it exists to catch.
+// Format-string guards for i18n message templates: ZH/EN placeholder drift,
+// %w error chains in fmt.Errorf, and display sites with mismatched arguments.
 
 import (
 	"bytes"
@@ -56,6 +20,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -165,9 +130,7 @@ func decodeMessage(t *testing.T, fset *token.FileSet, name string, lit *ast.Comp
 	return def
 }
 
-// placeholders returns the ordered printf verbs of format: "port %d in use:
-// %w" -> ["d", "w"]. "%%" is a literal percent and yields no verb; a verb cut
-// off at the end of the string yields a marker so the tests fail loudly.
+// placeholders returns the printf verbs of format in order; "%%" yields none.
 func placeholders(format string) []string {
 	var verbs []string
 	for i := 0; i < len(format); i++ {
@@ -190,14 +153,10 @@ func placeholders(format string) []string {
 	return verbs
 }
 
-// verbVariants returns the placeholder sequences a message must be checked
-// against. The languages normally agree (the cross-language test enforces
-// it), so only ZH is returned and each finding is reported once; when the
-// variants disagree both are returned, because the tests may also run in
-// isolation and the drift itself must still be caught here.
+// verbVariants returns the placeholder sequences to check; ZH alone unless ZH and EN differ.
 func verbVariants(def messageDef) [][]string {
 	zh, en := placeholders(def.zh), placeholders(def.en)
-	if strings.Join(en, ",") == strings.Join(zh, ",") {
+	if slices.Equal(en, zh) {
 		return [][]string{zh}
 	}
 	return [][]string{zh, en}
@@ -213,8 +172,7 @@ func messageDefs(t *testing.T) map[string]messageDef {
 	return defs
 }
 
-// checkedFile is one non-test source file of the go-sdk module, parsed and
-// type-checked together with the rest of its package.
+// checkedFile is a parsed and type-checked go-sdk source file.
 type checkedFile struct {
 	file *ast.File
 	rel  string
@@ -227,15 +185,8 @@ type sdkScan struct {
 	files []checkedFile
 }
 
-// loadSDKTree type-checks every package of the go-sdk module.
-//
-// `go list -export -deps -json ./...` reports each package together with the
-// path of its export data in the build cache (the same cache `go test` itself
-// just used to compile the module, so this adds no build work). Dependencies
-// are imported from that export data; module packages are checked from
-// source so every call site keeps its AST-to-type mapping. A failure of the
-// pipeline is fatal: the guard must not fall back to a weaker scan, which
-// would silently pass the regressions it is supposed to catch.
+// loadSDKTree type-checks every package of the go-sdk module via go list -export.
+// A scan failure is fatal so the guard cannot silently weaken.
 func loadSDKTree(t *testing.T) *sdkScan {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", ".."))
@@ -331,9 +282,7 @@ func (s *sdkScan) position(cf checkedFile, node ast.Node) string {
 // errorInterface is the universe's error interface.
 var errorInterface = types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
 
-// isErrorArg reports whether the argument expression has a static type that
-// implements error (the go/types answer, so a *typed nil*, a custom error
-// struct and a plain error variable are all treated alike).
+// isErrorArg reports whether expr's static type implements error.
 func isErrorArg(cf checkedFile, expr ast.Expr) bool {
 	tv, ok := cf.info.Types[expr]
 	if !ok || tv.Type == nil {
@@ -352,9 +301,7 @@ func isFmtSelector(fun ast.Expr, name string) bool {
 	return ok && pkg.Name == "fmt"
 }
 
-// isMethodNamed reports whether fun calls <receiver>.<name>() for any
-// receiver (statusf/statusln are Devbridge methods; the name plus the i18n
-// argument shape is unambiguous inside this module).
+// isMethodNamed reports whether fun calls <receiver>.<name>().
 func isMethodNamed(fun ast.Expr, name string) bool {
 	sel, ok := fun.(*ast.SelectorExpr)
 	return ok && sel.Sel.Name == name
@@ -390,14 +337,12 @@ func constFormat(call *ast.CallExpr) (string, bool) {
 	return format, true
 }
 
-// TestMessagePlaceholdersMatchAcrossLanguages asserts that the ZH and EN
-// variant of every message carry the same placeholder sequence, so a copy
-// edit on one side cannot desynchronise the rendered arguments.
+// TestMessagePlaceholdersMatchAcrossLanguages checks that ZH and EN messages use the same placeholder sequence.
 func TestMessagePlaceholdersMatchAcrossLanguages(t *testing.T) {
 	defs := loadMessages(t)
 	for _, def := range defs {
 		zh, en := placeholders(def.zh), placeholders(def.en)
-		if strings.Join(zh, ",") != strings.Join(en, ",") {
+		if !slices.Equal(zh, en) {
 			t.Errorf("%s:%d %s: placeholder sequence differs between languages: ZH %v in %q, EN %v in %q - edit both variants together",
 				messagesSource, def.pos.Line, def.name, zh, def.zh, en, def.en)
 			continue
@@ -414,26 +359,9 @@ func TestMessagePlaceholdersMatchAcrossLanguages(t *testing.T) {
 	t.Logf("checked %d messages in %s", len(defs), messagesSource)
 }
 
-// TestWrapSitesKeepErrorChain checks every fmt.Errorf call in the SDK that
-// involves i18n copy - as the format string itself or as a string argument
-// of a constant template - plus the error-verb rule for the remaining
-// constant-template calls:
-//
-//   - an argument whose static type implements error must be rendered with
-//     %w. %v, %s, %q, %+v all render the same text but turn the wrapped
-//     error into a string, so errors.Is/errors.As/Unwrap silently stop
-//     matching. The verbs come from the message copy (wrap sites) or from
-//     the constant template, and the argument types from go/types.
-//   - the copy used as a wrap-site format string may not use %v at all
-//     (keep the whitelist tight: a non-error value renders fine with a
-//     dedicated verb such as %d or %s).
-//   - a message interpolated as a plain string argument (template site,
-//     e.g. fmt.Errorf("%s: %w", i18n.T(i18n.MsgX), err)) must carry no
-//     placeholder: i18n.T does no formatting, so any verb in the copy
-//     reaches the user verbatim (a literal "%w" in the rendered text).
-//   - the number of verbs must equal the number of arguments the call
-//     passes, which catches a dropped placeholder (%!d(MISSING)) and
-//     arguments shifted into the wrong verb.
+// TestWrapSitesKeepErrorChain checks that fmt.Errorf calls involving i18n copy
+// use %w for error-typed arguments, that wrap-site copy avoids %v, and that
+// interpolated templates carry no stray placeholders.
 func TestWrapSitesKeepErrorChain(t *testing.T) {
 	defs := messageDefs(t)
 	scan := loadSDKTree(t)
@@ -529,10 +457,8 @@ func checkErrorVerbs(t *testing.T, scan *sdkScan, cf checkedFile, pos string, ve
 	}
 }
 
-// checkTemplateCopy validates a message interpolated as a plain string
-// argument of a constant template (the recommended fmt.Errorf("%s: %w",
-// i18n.T(i18n.MsgX), err) shape). i18n.T returns the raw copy, so a verb
-// inside it is printed verbatim - a literal "%w" the user can see.
+// checkTemplateCopy checks that a message interpolated into a constant template
+// carries no format verbs.
 func checkTemplateCopy(t *testing.T, defs map[string]messageDef, pos string, argIndex int, verbs []string, msgName string) {
 	t.Helper()
 	def, known := defs[msgName]
@@ -553,14 +479,8 @@ func checkTemplateCopy(t *testing.T, defs map[string]messageDef, pos string, arg
 		pos, msgName, verb, zh, en)
 }
 
-// TestDisplaySitesMatchPlaceholders checks the copy rendered for display:
-//
-//   - statusf/Sprintf(i18n.T(i18n.MsgX), args...): the placeholder count of
-//     the copy must equal the argument count, or the terminal shows
-//     "%!x(MISSING)". %v stays legal here: the argument is rendered, not
-//     wrapped, so the error chain is not at stake.
-//   - statusln(i18n.T(i18n.MsgX)): Fprintln does no formatting, so the copy
-//     must be placeholder-free or the raw verb reaches the terminal.
+// TestDisplaySitesMatchPlaceholders checks that statusf/Sprintf copy has matching
+// argument counts and statusln copy has no placeholders.
 func TestDisplaySitesMatchPlaceholders(t *testing.T) {
 	defs := messageDefs(t)
 	scan := loadSDKTree(t)

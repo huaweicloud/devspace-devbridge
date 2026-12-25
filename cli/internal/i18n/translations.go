@@ -56,25 +56,26 @@ func registerAuthMessages() {
 	Msg.Auth.OpenBrowser = Message{ZH: "正在打开浏览器...", EN: "Opening browser..."}
 	Msg.Auth.BrowserOpened = Message{ZH: "浏览器已打开，请在浏览器中完成登录", EN: "Browser opened, please complete login in browser"}
 	Msg.Auth.NoBrowserHint = Message{
-		ZH: "无可用浏览器，请手动登录。API Key 管理页面: %s\n例如: ./devbridge auth login --api-key=YOUR_API_KEY",
-		EN: "No browser available, please login manually. API Key management page: %s\n" +
-			"For example: ./devbridge auth login --api-key=YOUR_API_KEY",
+		ZH: "无可用浏览器，请改用 API Key 登录。API Key 管理页面: %s\n" +
+			"设置 HW_API_KEY 环境变量后运行 devbridge auth login，或通过 stdin 管道传入密钥。",
+		EN: "No browser available, please log in with an API key instead. API key management page: %s\n" +
+			"Set the HW_API_KEY environment variable then run devbridge auth login, or pipe the key on stdin.",
 	}
 	Msg.Auth.LoginWaitHint = Message{
 		ZH: "已打开浏览器，正在等待登录回调（按 Ctrl+C 取消）。如无浏览器或无法打开，" +
-			"请使用 API Key 登录：./devbridge auth login --api-key=YOUR_API_KEY 或设置 HW_API_KEY 环境变量。" +
+			"请使用 API Key 登录：设置 HW_API_KEY 环境变量后运行 devbridge auth login，或通过 stdin 管道传入密钥。" +
 			"API Key 管理页面: %s",
 		EN: "Browser opened, waiting for login callback (press Ctrl+C to cancel). If no browser is " +
 			"available or it cannot be opened, log in with an API key: " +
-			"./devbridge auth login --api-key=YOUR_API_KEY or set the HW_API_KEY environment variable. " +
+			"set HW_API_KEY and run devbridge auth login, or pipe the key on stdin. " +
 			"API Key management page: %s",
 	}
 	Msg.Auth.LoginTimeoutHint = Message{
 		ZH: "登录超时。请重试，或改用 API Key 登录：\n" +
-			"    ./devbridge auth login --api-key=YOUR_API_KEY 或设置 HW_API_KEY 环境变量。\n" +
+			"    设置 HW_API_KEY 环境变量后运行 devbridge auth login，或通过 stdin 管道传入密钥。\n" +
 			"    API Key 管理页面: %s",
 		EN: "Login timed out. Please retry, or log in with an API key instead:\n" +
-			"    ./devbridge auth login --api-key=YOUR_API_KEY or set the HW_API_KEY environment variable.\n" +
+			"    set HW_API_KEY and run devbridge auth login, or pipe the key on stdin.\n" +
 			"    API Key management page: %s",
 	}
 	Msg.Auth.LoginShort = Message{ZH: "登录华为云", EN: "Login to Huawei Cloud"}
@@ -86,6 +87,11 @@ func registerAuthMessages() {
 	Msg.Auth.LoginFailed = Message{ZH: "登录失败", EN: "login failed"}
 	Msg.Auth.APIKeyInvalid = Message{ZH: "API Key 无效或已禁用", EN: "api key is invalid or disabled"}
 	Msg.Auth.MissingAPIKey = Message{ZH: "缺少 API Key", EN: "missing api key"}
+	Msg.Auth.LoginAPIKeyFlag = Message{
+		ZH: "API Key（也可通过 HW_API_KEY 环境变量或 stdin 管道提供，避免留在命令行历史与进程参数中）",
+		EN: "API key (can also be supplied via the HW_API_KEY environment variable or stdin, keeping it out of shell history and process arguments)",
+	}
+	Msg.Auth.APIKeyTooLong = Message{ZH: "stdin 中的 API Key 过长", EN: "API key from stdin is too long"}
 	Msg.Auth.LoginTimeout = Message{ZH: "登录超时", EN: "login timeout"}
 	Msg.Auth.ErrorCodeMsg = Message{ZH: "错误码: %s, 错误信息: %s", EN: "error code: %s, error message: %s"}
 	Msg.Auth.NoCredential = Message{
@@ -155,8 +161,7 @@ func registerTunnelMessages() {
 	}
 }
 
-// registerTunnelValidationMessages loads the tunnel validation/error
-// message group (the second half of the tunnel strings).
+// registerTunnelValidationMessages loads its message group into Msg.
 func registerTunnelValidationMessages() {
 	Msg.Tunnel.ConfirmDelete = Message{
 		ZH: "将删除隧道 %s，此操作不可恢复。确认删除？[y/N] ",
@@ -278,7 +283,11 @@ func registerConnectMessages() {
 		ZH: "启动发送端，连接网关并等待端口转发请求",
 		EN: "Start sender, connect to gateway and wait for port forwarding requests",
 	}
-	Msg.Connect.FlagPorts = Message{ZH: "本地服务端口列表（-1 表示所有端口）", EN: "Local server port numbers (use -1 for all ports)"}
+	Msg.Connect.FlagPorts = Message{
+		ZH: "本地服务端口列表（可重复指定）；指定隧道 ID 时用这些端口替换隧道的端口配置，并以静态模式托管；不指定隧道 ID 时创建临时隧道（-1 表示所有端口）",
+		EN: "Local server port numbers (repeatable); with a tunnel ID, replaces the tunnel's configured ports and hosts them in static mode; " +
+			"without a tunnel ID, creates a temporary tunnel (use -1 for all ports)",
+	}
 	Msg.Connect.FlagDescription = Message{ZH: "新隧道描述", EN: "Description for new tunnel"}
 	Msg.Connect.FlagExpiration = Message{ZH: "隧道有效期（小时, 1-720）", EN: "Tunnel expiration (hours, 1-720)"}
 	Msg.Connect.FlagHostToken = Message{

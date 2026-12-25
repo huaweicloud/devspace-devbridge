@@ -13,9 +13,7 @@ import (
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/i18n"
 )
 
-// Reconnect tuning shared by Host and Connect. Both session loops use the
-// same exponential backoff so a service behaves consistently whether it is
-// hosting a tunnel or connecting to one.
+// Reconnect backoff shared by Host and Connect.
 const (
 	backoffShiftCap      = 4 // exponent cap: 3s<<4 = 48s clamped to 30s max
 	maxReconnectAttempts = 5
@@ -23,30 +21,23 @@ const (
 	maxReconnectDelay    = 30 * time.Second
 )
 
-// reconnectSession is a single attempt to establish and run one session.
-// connected reports whether the session reached a usable state before ending
-// (host: relay channels accepted; connect: forwarding established).
+// reconnectSession runs one session attempt; connected reports whether it became usable.
 type reconnectSession func() (connected bool, err error)
 
-// reconnectDecision lets callers customize per-iteration behavior:
-//   - shouldStop reports a non-recoverable error that must abort immediately
-//     (e.g. quota exceeded, tunnel not found, duplicate host before first connect).
-//     It runs before state updates, so callbacks reading pre-iteration state
-//     (like everConnected) see the previous session's value.
-//   - onConnected runs once a session connects (before the failure counter resets).
-//   - onReconnect runs before waiting for the backoff delay (e.g. status output).
+// reconnectDecision customizes each reconnect iteration: shouldStop reports a
+// non-recoverable error, onConnected runs after a session connects, and
+// onReconnect runs before the backoff wait.
 type reconnectDecision struct {
 	shouldStop  func(err error) bool
 	onConnected func()
 	onReconnect func(err error)
+	// wait pauses before the next attempt; nil uses waitReconnectDelay.
+	wait func(ctx context.Context, delay time.Duration) error
 }
 
-// reconnectLoop runs session attempts with exponential backoff (3s base,
-// doubling, capped at 30s) until ctx is canceled, a stop error occurs, or
-// maxReconnectAttempts consecutive failures are exhausted.
-//
-// The first attempt runs immediately; failures are counted consecutively and
-// reset once a session connects. On ctx cancellation it returns nil.
+// reconnectLoop runs session attempts with exponential backoff until ctx is
+// canceled, a stop error occurs, or maxReconnectAttempts consecutive failures
+// are exhausted. A connected session resets the failure count; cancellation returns nil.
 func (d *Devbridge) reconnectLoop(ctx context.Context, run reconnectSession, decision reconnectDecision) error {
 	consecutiveFailures := 0
 	for {
@@ -74,22 +65,30 @@ func (d *Devbridge) reconnectLoop(ctx context.Context, run reconnectSession, dec
 			decision.onReconnect(err)
 		}
 
-		// A reused timer (instead of time.After in the loop) avoids leaking
-		// a fresh Timer object every iteration before GC can collect it.
-		timer := time.NewTimer(reconnectDelay(consecutiveFailures))
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		wait := decision.wait
+		if wait == nil {
+			wait = waitReconnectDelay
+		}
+		if err := wait(ctx, reconnectDelay(consecutiveFailures)); err != nil {
 			return nil
-		case <-timer.C:
 		}
 	}
 }
 
-// reconnectDelay returns the exponential backoff for the nth consecutive
-// failure: base 3s doubling each time, capped at 30s. A zero (or negative)
-// count is clamped to the base delay so a session that connected and then
-// dropped does not trigger an infinite no-interval reconnect storm.
+// waitReconnectDelay waits for delay or returns the context error when canceled.
+func waitReconnectDelay(ctx context.Context, delay time.Duration) error {
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
+	}
+}
+
+// reconnectDelay returns the exponential backoff for the nth consecutive failure:
+// 3s base, doubling, capped at 30s. Non-positive counts use the base delay.
 func reconnectDelay(failureCount int) time.Duration {
 	if failureCount < 1 {
 		failureCount = 1
@@ -99,10 +98,14 @@ func reconnectDelay(failureCount int) time.Duration {
 }
 
 // gatewayRejectedError reports whether err is a terminal gateway rejection
-// (quota exceeded or tunnel not found) that must not be retried.
-// Duplicate host is deliberately excluded: Host treats it as fatal only
-// before the first successful connect, and retriable afterwards.
+// (quota exceeded, tunnel not found, or upgrade required); duplicate host and
+// host offline are handled by the caller as retryable.
 func gatewayRejectedError(err error) bool {
+	// A tunnel whose Host has not registered yet exists: host offline is
+	// transient and stays retryable for both Host and Connect.
+	if errors.Is(err, ErrHostOffline) {
+		return false
+	}
 	if errors.Is(err, ErrQuotaExceeded) || errors.Is(err, ErrTunnelNotFound) {
 		return true
 	}

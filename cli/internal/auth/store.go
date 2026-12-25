@@ -6,6 +6,7 @@ package auth
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 
 	"github.com/zalando/go-keyring"
@@ -21,6 +22,10 @@ const (
 	credentialsKey = "credentials"
 	userInfoKey    = "user-info"
 )
+
+// Credential storage prefers the OS keyring. The config file is used only
+// when the keyring backend is unavailable.
+var keyringAvailable = keyringBackendUsable
 
 func encodeCredential(cred *Credential) string {
 	return base64.StdEncoding.EncodeToString([]byte(cred.APIKey))
@@ -43,16 +48,12 @@ func StoreCredential(name string, cred *Credential, userInfo *UserInfo) error {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.LoadConfigFailed), err)
 	}
 
-	if keyringBackendUsable() {
-		if err := keyring.Set(name, "Credentials", blob); err == nil {
-			delete(cfg, credentialsKey)
-		} else {
-			cfg[credentialsKey] = credToMap(cred)
+	if keyringAvailable() {
+		if err := keyring.Set(name, "Credentials", blob); err != nil {
+			return fmt.Errorf("store credential in keyring: %w", err)
 		}
+		delete(cfg, credentialsKey)
 	} else {
-		// No session bus (headless/service environment): skip the D-Bus
-		// keyring entirely instead of autolaunching leak-prone daemons, and
-		// store the credential in the config file.
 		cfg[credentialsKey] = credToMap(cred)
 	}
 
@@ -65,31 +66,34 @@ func StoreCredential(name string, cred *Credential, userInfo *UserInfo) error {
 
 // LoadCredential returns the stored credential and user info for the named account.
 func LoadCredential(name string) (*Credential, *UserInfo, error) {
-
-	var cred *Credential
-	if keyringBackendUsable() {
-		if blob, err := keyring.Get(name, "Credentials"); err == nil && blob != "" {
-			if c, ok := decodeCredential(blob); ok {
-				cred = c
-			}
-		}
-	}
-
 	cfgCred, cfgUserInfo := loadFromConfig()
-	if cred == nil {
-		cred = cfgCred
-	}
-	if cred == nil {
+	if keyringAvailable() {
+		blob, err := keyring.Get(name, "Credentials")
+		if err != nil {
+			if errors.Is(err, keyring.ErrNotFound) {
+				return nil, nil, fmt.Errorf("%s", i18n.T(i18n.Msg.Auth.NoCredential))
+			}
+			return nil, nil, fmt.Errorf("load credential from keyring: %w", err)
+		}
+		if cred, ok := decodeCredential(blob); ok && cred.APIKey != "" {
+			return cred, cfgUserInfo, nil
+		}
 		return nil, nil, fmt.Errorf("%s", i18n.T(i18n.Msg.Auth.NoCredential))
 	}
 
-	return cred, cfgUserInfo, nil
+	if cfgCred != nil {
+		return cfgCred, cfgUserInfo, nil
+	}
+	return nil, nil, fmt.Errorf("%s", i18n.T(i18n.Msg.Auth.NoCredential))
 }
 
 // DeleteCredential removes the stored credential and user info for the named account.
 func DeleteCredential(name string) error {
-	if keyringBackendUsable() {
-		_ = keyring.Delete(name, "Credentials")
+	var keyringErr error
+	if keyringAvailable() {
+		if err := keyring.Delete(name, "Credentials"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			keyringErr = err
+		}
 	}
 	cfg, err := config.Load()
 	if err != nil {
@@ -97,7 +101,13 @@ func DeleteCredential(name string) error {
 	}
 	delete(cfg, credentialsKey)
 	delete(cfg, userInfoKey)
-	return config.Save(cfg)
+	if err := config.Save(cfg); err != nil {
+		return err
+	}
+	if keyringErr != nil {
+		return fmt.Errorf("delete credential from keyring: %w", keyringErr)
+	}
+	return nil
 }
 
 func credToMap(cred *Credential) map[string]any {

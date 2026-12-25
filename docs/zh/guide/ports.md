@@ -40,6 +40,8 @@ devbridge port create <tunnelId> -p 3000
 
 `port create`、`port update`、`port delete` 成功后都会输出上述规则，不会出现"创建成功但没有任何生效提示"的情况。
 
+带隧道 ID 的 `-p` 还会把隧道的端口配置更新为给定的端口列表（创建缺失的端口、移除未列出的端口），再以静态端口模式托管。用 `devbridge port create` 新增端口后，需要用更新后的列表重启 Host。
+
 SDK 使用者可通过 `HostConfig.OnPortsChanged` 感知刷新结果，回调参数为新增端口、移除端口和当前全量端口列表。
 
 ::: tip

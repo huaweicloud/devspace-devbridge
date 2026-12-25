@@ -8,6 +8,7 @@ package cmd
 import (
 	"fmt"
 	"log/slog"
+	"os"
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 	"github.com/spf13/cobra"
@@ -19,12 +20,7 @@ import (
 
 var hcLoginAPIKey string
 
-// newSDKClient resolves the API key from the CLI auth system and assembles an
-// SDK client. The API key is resolved in the cmd layer so that the config
-// package does not need to depend on the auth package (which would introduce
-// an import cycle).
-//
-// It is a variable so tests can substitute a client pointing at a test server.
+// newSDKClient builds an SDK client from the stored API key; tests may replace it.
 var newSDKClient = func() *devbridge.Devbridge {
 	var apiKey string
 	if cred := auth.ReadValidAPIKey(); cred != nil {
@@ -43,8 +39,11 @@ var loginCmd = &cobra.Command{
 	Short: i18n.T(i18n.Msg.Auth.LoginShort),
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
-
-		if hcLoginAPIKey == "" {
+		loginKey, err := auth.ResolveLoginAPIKey(hcLoginAPIKey, auth.EnvAPIKey(), os.Stdin, auth.IsTerminal(os.Stdin))
+		if err != nil {
+			return err
+		}
+		if loginKey == "" {
 			if cred := auth.ReadValidAPIKey(); cred != nil {
 				if err := auth.VerifyAPIKey(cred.APIKey); err == nil {
 					fmt.Println(i18n.T(i18n.Msg.Auth.LoginSuccess))
@@ -52,7 +51,7 @@ var loginCmd = &cobra.Command{
 				}
 			}
 		}
-		cred, userInfo, err := auth.HCAuth(hcLoginAPIKey)
+		cred, userInfo, err := auth.HCAuth(loginKey)
 		if err != nil {
 			return err
 		}
@@ -74,7 +73,7 @@ var logoutCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 		if err := auth.DeleteCredential(auth.CredentialName); err != nil {
-			slog.Warn("failed to delete credential", "err", err)
+			return err
 		}
 		if err := config.DeleteDefaultTunnel(); err != nil {
 			slog.Warn("failed to delete default tunnel", "err", err)
@@ -109,7 +108,7 @@ var statusCmd = &cobra.Command{
 }
 
 func init() {
-	loginCmd.Flags().StringVar(&hcLoginAPIKey, "api-key", "", i18n.T(i18n.Msg.Common.FlagAPIKey))
+	loginCmd.Flags().StringVar(&hcLoginAPIKey, "api-key", "", i18n.T(i18n.Msg.Auth.LoginAPIKeyFlag))
 
 	authCmd.AddCommand(loginCmd, logoutCmd, statusCmd)
 	RootCmd.AddCommand(authCmd)

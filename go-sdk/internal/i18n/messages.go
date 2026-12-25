@@ -7,9 +7,13 @@ package i18n
 // Bilingual user-facing strings used by the devbridge Go SDK.
 // Each Message provides the Chinese and English variants of one string.
 var (
-	MsgAuthFailed           = Message{ZH: "认证失败，请重新登录", EN: "API key expired or invalid token, please login again"}
-	MsgConnectedToTunnel    = Message{ZH: "已连接到隧道: %s\n", EN: "Connected to tunnel: %s\n"}
-	MsgReconnectingWithErr  = Message{ZH: "连接断开，正在重连... (%v)\n", EN: "Connection lost, reconnecting... (%v)\n"}
+	MsgAuthFailed          = Message{ZH: "认证失败，请重新登录", EN: "API key expired or invalid token, please login again"}
+	MsgConnectedToTunnel   = Message{ZH: "已连接到隧道: %s\n", EN: "Connected to tunnel: %s\n"}
+	MsgReconnectingWithErr = Message{ZH: "连接断开，正在重连... (%v)\n", EN: "Connection lost, reconnecting... (%v)\n"}
+	MsgHostOfflineRetrying = Message{
+		ZH: "Host 暂不可用，等待 Host 注册后重试...",
+		EN: "Host offline, waiting for host to register...",
+	}
 	MsgReconnecting         = Message{ZH: "连接断开，正在重连...", EN: "Connection lost, reconnecting..."}
 	MsgModeActiveForwarding = Message{ZH: "模式：主动转发（端口来自 API）", EN: "Mode: active forwarding (ports from API)"}
 	MsgAllPortsURLHint      = Message{
@@ -57,9 +61,7 @@ var (
 		EN: "gateway suggests retrying after %s",
 	}
 	// MsgHostKeyFailed and MsgOuterSSHFailed are interpolated as plain string
-	// arguments of a constant template (fmt.Errorf("%s: %w", i18n.T(...), err)),
-	// so their copy must stay placeholder-free: i18n.T does no formatting and a
-	// verb here would reach the user verbatim (a literal "%w").
+	// arguments, so their copy must stay placeholder-free (i18n.T does not format).
 	MsgHostKeyFailed           = Message{ZH: "生成 Host 密钥失败", EN: "generate host key"}
 	MsgOuterSSHFailed          = Message{ZH: "SSH 外层连接失败", EN: "outer SSH connect failed"}
 	MsgMarshalRequestFailed    = Message{ZH: "序列化请求体失败: %w", EN: "marshal request body: %w"}

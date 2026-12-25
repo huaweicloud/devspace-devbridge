@@ -16,8 +16,7 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
-// newDeleteTunnelTestServer counts DELETE requests per tunnel path and answers
-// each call with the given statuses (default 200).
+// newDeleteTunnelTestServer records DELETE tunnel IDs and answers with the given statuses (default 200).
 func newDeleteTunnelTestServer(t *testing.T, statuses ...int) (*httptest.Server, *[]string) {
 	t.Helper()
 	var tunnelIDs []string
@@ -38,10 +37,7 @@ func newDeleteTunnelTestServer(t *testing.T, statuses ...int) (*httptest.Server,
 	return srv, &tunnelIDs
 }
 
-// runTunnelDelete executes deleteCmd.RunE under controlled conditions: flagArgs
-// are parsed as CLI flags, tty controls TTY detection, and answer (when
-// non-empty) is served to the confirmation reader. Returns captured output
-// (stdout and stderr) and the RunE error.
+// runTunnelDelete runs deleteCmd.RunE with controlled flags, TTY and answer, returning captured output.
 func runTunnelDelete(t *testing.T, args []string, flagArgs []string, tty bool, answer string) (string, error) {
 	t.Helper()
 

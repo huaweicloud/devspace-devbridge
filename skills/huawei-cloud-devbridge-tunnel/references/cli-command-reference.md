@@ -31,21 +31,26 @@ Log in to DevBridge.
 # Interactive login (browser)
 devbridge auth login
 
-# API Key login (read the secret from the environment, not a literal argv value)
-devbridge auth login --api-key "$HW_API_KEY"
-
-# API Key via environment variable
+# API Key via environment variable (recommended for scripts and automation)
 export HW_API_KEY="<your-api-key>"
 devbridge auth login
+
+# API Key via stdin (keeps the secret out of argv and shell history)
+printf '%s' '<your-api-key>' | devbridge auth login
+
+# Legacy flag: the key is visible in shell history and process argv
+devbridge auth login --api-key <key>
 ```
 
 | Flag | Description | Required |
 |------|-------------|----------|
 | `--api-key` | API Key | No (alternative to interactive) |
 
+> **Key source priority**: `--api-key` flag > `HW_API_KEY` environment variable > piped stdin (only when stdin is not a terminal).
+
 > **v0.2.x change**: AK/SK login (`--access-key`, `--secret-key`, `--security-token`) has been removed. Use API Key or interactive login. API Keys are managed at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
 
-> **Headless / container environments**: when `devbridge auth login` detects no graphical session (or the login callback times out), it skips/handles browser login with guidance to use an API Key instead; use `devbridge auth login --api-key "$HW_API_KEY"` there.
+> **Headless / container environments**: when `devbridge auth login` detects no graphical session (or the login callback times out), it gives guidance to use an API Key via `HW_API_KEY` or stdin instead.
 
 #### `devbridge auth status`
 
@@ -278,8 +283,9 @@ devbridge host abcd2345
 # Create a temporary tunnel and host port 8080 immediately (expires in 8h)
 devbridge host -p 8080 -d "隧道描述" -e 8
 
-# Host with API Key auth (environment variable; argv is visible to local processes)
-devbridge host abcd2345 --api-key "$HW_API_KEY"
+# Host using the API Key from HW_API_KEY without putting it in argv
+export HW_API_KEY="<your-api-key>"
+devbridge host abcd2345
 ```
 
 **Port changes while Host is running:** in dynamic port mode (`devbridge host <tunnelId>` without `-p`), the running Host refreshes the tunnel's port list automatically (about once per second), so ports added with `port create` / removed with `port delete` become effective without restarting Host. Static port mode (`-p <ports>`, or fixed ports from `--token`) forwards only the ports given at startup; restart Host after changing them — the CLI prints a hint with the restart command.
@@ -312,7 +318,10 @@ devbridge connect <tunnelId> [flags]
 
 ```bash
 devbridge connect abcd2345
-devbridge connect abcd2345 --api-key "$HW_API_KEY"
+
+# Use the API Key exported in HW_API_KEY (no key in argv)
+export HW_API_KEY="<your-api-key>"
+devbridge connect abcd2345
 ```
 
 **Output:**

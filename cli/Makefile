@@ -1,6 +1,7 @@
 # Version: prefer env var, else derive from git tag, else fall back to "dev"
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 SERVER_DOMAIN ?= http://relay-dev-local.tailb4159e.ts.net:8443
+NS_SERVER_DOMAIN ?= $(SERVER_DOMAIN)
 LOGIN_URL ?= https://devstation.ulanqab.huawei.com
 GATEWAY_ADDR ?= gateway.devbridge-s2.hwtunnel.com
 CLUSTER_DOMAIN ?= devbridge-s2.hwtunnel.com
@@ -8,6 +9,7 @@ CLUSTER_DOMAIN ?= devbridge-s2.hwtunnel.com
 LDFLAGS = -X huawei.com/devbridge/cmd.version=$(VERSION) \
           -X huawei.com/devbridge/internal/auth.LoginURL=$(LOGIN_URL) \
           -X huawei.com/devbridge/internal/config.DefaultServerDomain=$(SERVER_DOMAIN) \
+          -X huawei.com/devbridge/internal/config.NSServerDomain=$(NS_SERVER_DOMAIN) \
           -X huawei.com/devbridge/internal/config.ServerAddr=$(GATEWAY_ADDR) \
           -X huawei.com/devbridge/internal/config.ServerHost=$(CLUSTER_DOMAIN)
 
@@ -31,6 +33,7 @@ build-test: build
 
 build-prod: VERSION := prod
 build-prod: SERVER_DOMAIN := https://bridge.developer.myhuaweicloud.com
+build-prod: NS_SERVER_DOMAIN := https://ns.developer.myhuaweicloud.com
 build-prod: LOGIN_URL := https://devstation.connect.huaweicloud.com
 build-prod: GATEWAY_ADDR := gateway.devbridge-s2.hwtunnel.com:443
 build-prod: build
@@ -88,6 +91,7 @@ help:
 	@echo "Variables (override with make VAR=value):"
 	@echo "  VERSION           - Version string (default: git describe or 'dev')"
 	@echo "  SERVER_DOMAIN     - API server domain"
+	@echo "  NS_SERVER_DOMAIN  - API Key validation server domain"
 	@echo "  LOGIN_URL         - Login page URL"
 	@echo "  GATEWAY_ADDR      - WebSocket gateway address"
 	@echo "  CLUSTER_DOMAIN    - Cluster domain for SNI"

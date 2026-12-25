@@ -11,8 +11,10 @@ import (
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/i18n"
 )
 
-// REST API path patterns for tunnel management.
+// REST API version and tunnel path patterns.
 const (
+	apiVersionPrefix = "/v1"
+
 	minExpiration      = 1   // minimum tunnel expiration (hours)
 	maxExpirationHours = 720 // maximum tunnel expiration (hours, 30 days)
 	tunnelsPath        = apiVersionPrefix + "/tunnels"
@@ -20,6 +22,10 @@ const (
 	tunnelTokenPath    = apiVersionPrefix + "/tunnels/%s/token?scope=%s"
 	limitsPath         = apiVersionPrefix + "/limits"
 )
+
+// DefaultClusterID is the cluster used when creating new tunnels. It is a var
+// (not const) so builds can override it via ldflags.
+var DefaultClusterID = "devbridge-s2"
 
 // CreateTunnel creates a tunnel; a nil expiration uses the default 72-hour validity.
 func (d *Devbridge) CreateTunnel(ctx context.Context, name, description string, expiration *int) (*Tunnel, error) {
@@ -109,9 +115,7 @@ func (d *Devbridge) DeleteTunnel(ctx context.Context, tunnelID string) error {
 	return d.api.Delete(ctx, fmt.Sprintf(tunnelPath, tunnelID), nil)
 }
 
-// DeleteAllTunnels deletes all tunnels in the current workspace.
-//
-// Use with caution: this deletes every tunnel.
+// DeleteAllTunnels deletes every tunnel in the current workspace.
 func (d *Devbridge) DeleteAllTunnels(ctx context.Context) error {
 	return d.api.Delete(ctx, tunnelsPath, nil)
 }

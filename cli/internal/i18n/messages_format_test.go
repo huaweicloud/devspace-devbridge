@@ -7,23 +7,13 @@ package i18n
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// formatVerbs returns the ordered list of argument-consuming format directives
-// in a printf-style template, normalized to "<[index]><verb>", for example:
-//
-//	"%d"    -> "d"
-//	"%[2]s" -> "[2]s"
-//	"%+v"   -> "v"
-//	"%w"    -> "w"
-//
-// A literal "%%" yields no directive. Comparing this sequence between the ZH
-// and EN variants detects the failure mode described in issue #66: a "%w"
-// mistakenly written as "%v" (or a dropped/added placeholder) keeps the
-// rendered text looking identical and passes both the compiler and go vet, yet
-// silently breaks the error chain for errors.Is / errors.As.
+// formatVerbs returns the printf verbs of s in order, normalized with any explicit
+// argument index (e.g. "%[2]s" -> "[2]s"); "%%" yields no verb.
 func formatVerbs(s string) ([]string, error) {
 	var verbs []string
 	for i := 0; i < len(s); {
@@ -77,16 +67,13 @@ func formatVerbs(s string) ([]string, error) {
 	return verbs, nil
 }
 
-// messageEntry pairs a Message value with its reflection path for readable
-// failure output.
+// messageEntry pairs a message value with its reflection path for failure output.
 type messageEntry struct {
 	path string
 	msg  Message
 }
 
-// collectMessages walks the Msg registry via reflection and returns every
-// Message value with a dotted path (e.g. "Msg.Tunnel.FooBar"). Using reflection
-// means newly added messages are covered automatically without editing the test.
+// collectMessages returns every Message value registered in Msg with its dotted reflection path.
 func collectMessages() []messageEntry {
 	msgType := reflect.TypeOf(Message{})
 	var out []messageEntry
@@ -107,11 +94,7 @@ func collectMessages() []messageEntry {
 	return out
 }
 
-// TestMessagesPlaceholderConsistency is the guard for issue #66. Every
-// user-facing message must use the same ordered sequence of format directives
-// in Chinese and English. A mismatch usually means only one translation was
-// edited, or a %w was mistyped as %v — both silently break errors.Is/As even
-// though the command output and error text look correct.
+// TestMessagesPlaceholderConsistency checks that ZH and EN messages use the same format verbs.
 func TestMessagesPlaceholderConsistency(t *testing.T) {
 	entries := collectMessages()
 	if len(entries) == 0 {
@@ -133,7 +116,7 @@ func TestMessagesPlaceholderConsistency(t *testing.T) {
 			failures = append(failures, fmt.Sprintf("%s: invalid EN template: %v", e.path, err))
 			continue
 		}
-		if !reflect.DeepEqual(zh, en) {
+		if !slices.Equal(zh, en) {
 			failures = append(failures, fmt.Sprintf(
 				"%s: ZH/EN placeholder verbs differ\n"+
 					"      ZH verbs: %v\n"+
