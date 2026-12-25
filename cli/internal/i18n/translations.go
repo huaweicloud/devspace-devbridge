@@ -86,6 +86,10 @@ func registerAuthMessages() {
 	Msg.Auth.LoginFailed = Message{ZH: "登录失败", EN: "login failed"}
 	Msg.Auth.APIKeyInvalid = Message{ZH: "API Key 无效或已禁用", EN: "api key is invalid or disabled"}
 	Msg.Auth.MissingAPIKey = Message{ZH: "缺少 API Key", EN: "missing api key"}
+	Msg.Auth.LoginAPIKeyFlag = Message{
+		ZH: "API Key（也可通过 HW_API_KEY 环境变量或 stdin 管道提供，避免留在命令行历史与进程参数中）",
+		EN: "API key (can also be supplied via the HW_API_KEY environment variable or stdin, keeping it out of shell history and process arguments)",
+	}
 	Msg.Auth.LoginTimeout = Message{ZH: "登录超时", EN: "login timeout"}
 	Msg.Auth.ErrorCodeMsg = Message{ZH: "错误码: %s, 错误信息: %s", EN: "error code: %s, error message: %s"}
 	Msg.Auth.NoCredential = Message{

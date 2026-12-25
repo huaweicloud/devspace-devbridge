@@ -10,11 +10,13 @@
 #   5. 每次启动自动检查登录状态，过期则用 API Key 重新登录
 #   6. 自动续期：剩余 < 24 小时时自动续到 720 小时
 #   7. API Key 加密存储（AES-256-GCM + PBKDF2-SHA256，密钥从 machine-id 派生）
+#   8. 加密边界：密文密钥由 /etc/machine-id 派生，只能防止误读/误拷贝，不能阻止
+#      同机其他用户或 root 解密；需要强保护时请改用 root-only 文件/systemd
+#      credentials（见 setup/一键安装预启动指导.md）。
 #
 # 用法：
-#   ./setup-devbridge-ssh.sh --api-key <YOUR_API_KEY>
-#   ./setup-devbridge-ssh.sh --api-key <KEY> --plaintext   # 明文存储 API Key
-#   HW_API_KEY=<key> ./setup-devbridge-ssh.sh
+#   ./setup-devbridge-ssh.sh --api-key <YOUR_API_KEY>   # 会进入 shell 历史，不推荐
+#   HW_API_KEY=<key> ./setup-devbridge-ssh.sh           # 推荐：密钥不进 argv/历史
 #   ./setup-devbridge-ssh.sh    # 交互式输入 API Key
 #=============================================================================
 set -euo pipefail
@@ -51,6 +53,58 @@ log_info()  { echo -e "${GREEN}[INFO]${NC} $*"; }
 log_warn()  { echo -e "${YELLOW}[WARN]${NC} $*"; }
 log_error() { echo -e "${RED}[ERROR]${NC} $*" >&2; }
 log_step()  { echo -e "${BLUE}[STEP]${NC} $*"; }
+
+# ---------- 平台适配 ----------
+# CLI 输出文案受 DEVBRIDGE_LANG 影响（zh 时打印“隧道ID”）。setup 全程固定英文，
+# 保证 Tunnel ID 解析稳定；解析函数同时兼容中英文，避免文案变化导致直接失败。
+export DEVBRIDGE_LANG=en
+
+# extract_tunnel_id <output>
+# 从 devbridge create 输出中提取 tunnel ID（8 位小写 Base32）。
+# 不符合格式时返回空串，由调用方打印原始输出并以非零码退出，不使用脏值。
+extract_tunnel_id() {
+    local output="$1" id
+    id=$(printf '%s\n' "$output" | grep -iE 'Tunnel ID|隧道 ?ID' | awk '{print $NF}' | head -1)
+    id=${id//\"/}
+    if [[ ! "$id" =~ ^[a-z2-7]{8}$ ]]; then
+        printf '%s' ""
+        return 0
+    fi
+    printf '%s' "$id"
+}
+
+# CLI 可执行文件（安装后优先用固定路径，否则走 PATH）
+_db_cli() {
+    if [[ -x "$DEVBRIDGE_BIN" ]]; then
+        printf '%s' "$DEVBRIDGE_BIN"
+    else
+        printf '%s' "devbridge"
+    fi
+}
+
+# 探测 CLI 是否支持从 HW_API_KEY 读取密钥（新版 auth login --help 会提及该变量）。
+# 先完整捕获 help 再匹配，避免 grep -q 提前退出 + pipefail 造成误判。
+cli_supports_env_login() {
+    local help
+    help=$("$(_db_cli)" auth login --help 2>&1 || true)
+    case "$help" in
+        *HW_API_KEY*) return 0 ;;
+    esac
+    return 1
+}
+
+# login_with_api_key <key>
+# 通过环境变量传密钥，避免出现在进程 argv（ps / /proc/<pid>/cmdline 可读）；
+# 旧版 CLI 不支持时回退 --api-key 并告警（密钥会短暂可见，建议升级 CLI）。
+login_with_api_key() {
+    local key="$1"
+    if cli_supports_env_login; then
+        HW_API_KEY="$key" "$(_db_cli)" auth login
+        return $?
+    fi
+    log_warn "当前 CLI 不支持从环境变量读取 API Key，回退 --api-key（密钥会短暂出现在进程参数中，建议升级 CLI）"
+    "$(_db_cli)" auth login --api-key "$key"
+}
 
 # ---------- 加解密函数 ----------
 get_machine_pass() {
@@ -105,7 +159,7 @@ while [[ $# -gt 0 ]]; do
         --api-key)        API_KEY="$2"; shift 2 ;;
         --api-key=*)      API_KEY="${1#*=}"; shift ;;
         --plaintext)      PLAINTEXT=true; shift ;;
-        -h|--help)        sed -n '2,19p' "$0"; exit 0 ;;
+        -h|--help)        sed -n '2,21p' "$0"; exit 0 ;;
         *) log_error "未知参数: $1"; exit 1 ;;
     esac
 done
@@ -254,12 +308,12 @@ fi
 if [[ "$ALREADY_LOGGED_IN" == "true" && "$KEY_CHANGED" == "true" ]]; then
     log_info "检测到 API Key 变更，切换账号..."
     devbridge auth logout 2>/dev/null || true
-    devbridge auth login --api-key "$API_KEY" || true
+    login_with_api_key "$API_KEY" || true
 elif [[ "$ALREADY_LOGGED_IN" == "true" && "$KEY_CHANGED" == "false" ]]; then
     log_info "已登录且 key 未变，跳过登录"
 else
     log_info "使用 API Key 登录..."
-    devbridge auth login --api-key "$API_KEY" || true
+    login_with_api_key "$API_KEY" || true
 fi
 
 # 统一验证登录结果
@@ -301,7 +355,7 @@ if [[ -z "$TUNNEL_ID" ]]; then
             log_error "创建隧道失败: $TUNNEL_OUTPUT"; exit 1
         }
     }
-    TUNNEL_ID=$(echo "$TUNNEL_OUTPUT" | grep -i "Tunnel ID" | awk '{print $NF}')
+    TUNNEL_ID=$(extract_tunnel_id "$TUNNEL_OUTPUT")
     if [[ -z "$TUNNEL_ID" ]]; then
         log_error "无法提取 Tunnel ID: $TUNNEL_OUTPUT"; exit 1
     fi
@@ -366,6 +420,8 @@ cat > "$WRAPPER_SCRIPT" << 'WRAPPER_EOF'
 #=============================================================================
 set -euo pipefail
 export PATH="$HOME/.huawei/bin:$PATH"
+# CLI 输出固定英文，保证 Tunnel ID 解析不受 DEVBRIDGE_LANG 影响
+export DEVBRIDGE_LANG=en
 
 CONFIG_FILE="$HOME/.huawei/devbridge/ssh-tunnel.conf"
 LOG_PREFIX="[devbridge-ssh]"
@@ -397,6 +453,32 @@ print(pt.decode(), end='')
 if [[ ! -f "$CONFIG_FILE" ]]; then
     echo "$LOG_PREFIX 配置文件不存在: $CONFIG_FILE" >&2; exit 1
 fi
+
+# 从 create 输出中提取 tunnel ID（兼容中英文案，校验 8 位小写 Base32）
+extract_tunnel_id() {
+    local output="$1" id
+    id=$(printf '%s\n' "$output" | grep -iE 'Tunnel ID|隧道 ?ID' | awk '{print $NF}' | head -1)
+    id=${id//\"/}
+    if [[ ! "$id" =~ ^[a-z2-7]{8}$ ]]; then
+        printf '%s' ""
+        return 0
+    fi
+    printf '%s' "$id"
+}
+
+# 通过环境变量传密钥（旧版 CLI 不支持时回退 --api-key）
+login_with_api_key() {
+    local key="$1" help
+    help=$(devbridge auth login --help 2>&1 || true)
+    case "$help" in
+        *HW_API_KEY*)
+            HW_API_KEY="$key" devbridge auth login
+            return $?
+            ;;
+    esac
+    echo "$LOG_PREFIX 当前 CLI 不支持环境变量登录，回退 --api-key（建议升级 CLI）" >&2
+    devbridge auth login --api-key "$key"
+}
 # shellcheck disable=SC1090
 source "$CONFIG_FILE"
 
@@ -429,7 +511,7 @@ if devbridge auth status 2>&1 | grep -qi "not logged in\|未登录"; then
     if [[ -z "$API_KEY" ]]; then
         echo "$LOG_PREFIX 无 API Key，无法登录" >&2; exit 1
     fi
-    if ! devbridge auth login --api-key "$API_KEY" 2>/dev/null; then
+    if ! login_with_api_key "$API_KEY" 2>/dev/null; then
         echo "$LOG_PREFIX API Key 登录失败" >&2; exit 1
     fi
     echo "$LOG_PREFIX 重新登录成功" >&2
@@ -447,7 +529,7 @@ if ! devbridge show "$TUNNEL_ID" &>/dev/null 2>&1; then
         TUNNEL_NAME="${TUNNEL_NAME}-$((RANDOM % 9000 + 1000))"
         TUNNEL_OUTPUT=$(devbridge create "$TUNNEL_NAME" -d "ECSSSHtunnel" -e "$TUNNEL_EXPIRATION" 2>&1)
     }
-    NEW_ID=$(echo "$TUNNEL_OUTPUT" | grep -i "Tunnel ID" | awk '{print $NF}')
+    NEW_ID=$(extract_tunnel_id "$TUNNEL_OUTPUT")
     if [[ -z "$NEW_ID" ]]; then
         echo "$LOG_PREFIX 重建失败: $TUNNEL_OUTPUT" >&2; exit 1
     fi
@@ -548,12 +630,12 @@ fi
 # ========== Step 7: 启动并验证 ==========
 log_step "7/7 启动并验证"
 
-# 先杀掉可能残留的 devbridge host 进程（隧道只允许一个 Host 连接）
-pkill -f "devbridge host" 2>/dev/null || true
-sleep 1
-
+# 隧道只允许一个 Host 连接，启动前先停掉本脚本此前启动的 host：
+# systemd 场景 stop 服务；无 systemd 场景按下方的 PID 文件只停自身进程。
+# 不再使用 pkill -f "devbridge host"——它会连同其他用户/其他隧道的 host 一起杀掉。
 if [[ "$HAS_SYSTEMD" == "true" ]]; then
     systemctl stop "$SERVICE_NAME" 2>/dev/null || true
+    sleep 1
     systemctl start "$SERVICE_NAME"
     for i in $(seq 1 15); do
         if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
@@ -601,6 +683,7 @@ if [[ "$PLAINTEXT" == "true" ]]; then
 echo " API Key:    明文存储 (--plaintext)"
 else
 echo " API Key:    已加密存储 (AES-256-GCM + PBKDF2)"
+echo " 加密边界:   machine-id 派生密钥仅防误读，不防同机其他用户/root"
 fi
 if [[ "$HAS_SYSTEMD" == "true" ]]; then
 echo " 自启方式:   systemd ($SERVICE_NAME)"

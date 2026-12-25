@@ -61,6 +61,7 @@ type AuthMessages struct {
 	LoginFailed         Message
 	APIKeyInvalid       Message
 	MissingAPIKey       Message
+	LoginAPIKeyFlag     Message
 	LoginTimeout        Message
 	ErrorCodeMsg        Message
 	NoCredential        Message

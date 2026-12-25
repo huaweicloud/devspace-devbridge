@@ -9,10 +9,12 @@
 #   5. 每次启动自动检查登录状态，过期则用 API Key 重新登录
 #   6. 自动续期：剩余 < 24 小时时自动续到 720 小时
 #   7. API Key 加密存储（AES-256-GCM + PBKDF2-SHA256，密钥从机器 UUID 派生）
+#   8. 加密边界：UUID 派生密钥只能防止误读/误拷贝，不能阻止同机其他用户或管理员解密；
+#      需要强保护时请改用仅管理员可读的文件（见 setup/一键安装预启动指导.md）。
 #
 # 用法：
-#   .\setup-devbridge-ssh.ps1 -ApiKey <YOUR_API_KEY>
-#   $env:HW_API_KEY="<key>"; .\setup-devbridge-ssh.ps1
+#   .\setup-devbridge-ssh.ps1 -ApiKey <YOUR_API_KEY>   # 会进入 PowerShell 历史，不推荐
+#   $env:HW_API_KEY="<key>"; .\setup-devbridge-ssh.ps1  # 推荐：密钥不进 argv/历史
 #   .\setup-devbridge-ssh.ps1    # 交互式输入 API Key
 #=============================================================================
 [CmdletBinding()]
@@ -22,6 +24,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# CLI 输出固定英文，保证 Tunnel ID 解析不受 DEVBRIDGE_LANG 影响
+$env:DEVBRIDGE_LANG = "en"
 
 # 强制 TLS 1.2，避免 Windows Server 2019 默认 TLS 1.0 导致下载卡住
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -335,6 +339,28 @@ if ($dbCmd -and (& $dbCmd.Source version 2>$null)) {
 
 function db { & $DevbridgeBin @args }
 
+# 从 create 输出中提取 tunnel ID（兼容中英文案，校验 8 位小写 Base32）
+function Get-TunnelIdFromOutput($output) {
+    $line = $output | Where-Object { $_ -match "Tunnel ID|隧道 ?ID" } | Select-Object -First 1
+    if (-not $line) { return "" }
+    $id = ($line -split '\s+' | Select-Object -Last 1).Trim().Trim('"')
+    if ($id -match '^[a-z2-7]{8}$') { return $id }
+    return ""
+}
+
+# 通过环境变量传密钥，避免出现在进程 argv（可被其他进程读取）；
+# 旧版 CLI 不支持时回退 -ApiKey 参数并告警（密钥会短暂可见，建议升级 CLI）。
+function Invoke-DbLogin([string]$Key) {
+    $help = (db auth login --help 2>&1 | Out-String)
+    if ($help -match "HW_API_KEY") {
+        $env:HW_API_KEY = $Key
+        try { db auth login } finally { Remove-Item Env:HW_API_KEY -ErrorAction SilentlyContinue }
+        return
+    }
+    Log-Warn "当前 CLI 不支持从环境变量读取 API Key，回退 --api-key（密钥会短暂出现在进程参数中，建议升级 CLI）"
+    db auth login --api-key $Key
+}
+
 # ========== Step 2.5: 安装 OpenSSH Server ==========
 Log-Step "2.5/7 安装 OpenSSH Server（Windows 内置 SSH）"
 $sshdService = Get-Service sshd -ErrorAction SilentlyContinue
@@ -505,12 +531,12 @@ if ($keyChanged -and $oldTunnelId) {
 if ($alreadyLoggedIn -and $keyChanged) {
     Log-Info "检测到 API Key 变更，切换账号..."
     db auth logout 2>$null
-    db auth login --api-key $ApiKey
+    Invoke-DbLogin $ApiKey
 } elseif ($alreadyLoggedIn -and -not $keyChanged) {
     Log-Info "已登录且 key 未变，跳过登录"
 } else {
     Log-Info "使用 API Key 登录..."
-    db auth login --api-key $ApiKey
+    Invoke-DbLogin $ApiKey
 }
 
 $authOutput = db auth status 2>&1 | Out-String
@@ -569,10 +595,7 @@ if (-not $TunnelId) {
             throw "脚本终止，请查看上方错误信息"
         }
     }
-    $idLine = $output | Where-Object { $_ -match "Tunnel ID" }
-    if ($idLine) {
-        $TunnelId = ($idLine -split '\s+' | Select-Object -Last 1).Trim()
-    }
+    $TunnelId = Get-TunnelIdFromOutput $output
     if (-not $TunnelId) {
         Log-Error "无法提取 Tunnel ID: $output"
         throw "脚本终止，请查看上方错误信息"
@@ -642,6 +665,8 @@ $wrapperContent = @"
 # 职责：解密API Key → 检查登录 → 检查隧道 → 自动续期 → 启动 host
 #=============================================================================
 `$ErrorActionPreference = "Stop"
+# CLI 输出固定英文，保证 Tunnel ID 解析不受 DEVBRIDGE_LANG 影响
+`$env:DEVBRIDGE_LANG = "en"
 
 `$ConfigFile = "$ConfigFile"
 `$DbCryptoPath = "$DbCryptoPath"
@@ -665,6 +690,26 @@ function Decrypt-Secret(`$enc) {
     return [DbCrypto]::Decrypt(`$enc, `$pass)
 }
 function db { & `$DevbridgeBin @args }
+
+# 从 create 输出中提取 tunnel ID（兼容中英文案，校验 8 位小写 Base32）
+function Get-TunnelIdFromOutput(`$output) {
+    `$line = `$output | Where-Object { `$_ -match "Tunnel ID|隧道 ?ID" } | Select-Object -First 1
+    if (-not `$line) { return "" }
+    `$tid = (`$line -split '\s+' | Select-Object -Last 1).Trim().Trim('"')
+    if (`$tid -match '^[a-z2-7]{8}$') { return `$tid }
+    return ""
+}
+# 通过环境变量传密钥，避免出现在进程 argv；旧版 CLI 回退 --api-key
+function Invoke-DbLogin([string]`$Key) {
+    `$help = (db auth login --help 2>&1 | Out-String)
+    if (`$help -match "HW_API_KEY") {
+        `$env:HW_API_KEY = `$Key
+        try { db auth login } finally { Remove-Item Env:HW_API_KEY -ErrorAction SilentlyContinue }
+        return
+    }
+    Write-Host "`$LogPrefix 当前 CLI 不支持环境变量登录，回退 --api-key（建议升级 CLI）"
+    db auth login --api-key `$Key
+}
 
 # ---------- 加载配置 ----------
 if (-not (Test-Path `$ConfigFile)) {
@@ -698,7 +743,7 @@ Write-Host "`$LogPrefix 检查登录状态..."
 if (`$authOut -match "not logged in|未登录") {
     Write-Host "`$LogPrefix 登录已过期，用 API Key 重新登录..."
     if (-not `$ApiKey) { Write-Error "`$LogPrefix 无 API Key"; exit 1 }
-    db auth login --api-key `$ApiKey 2>`$null
+    Invoke-DbLogin `$ApiKey 2>`$null
     if (`$LASTEXITCODE -ne 0) { Write-Error "`$LogPrefix API Key 登录失败"; exit 1 }
     Write-Host "`$LogPrefix 重新登录成功"
 } else {
@@ -720,8 +765,7 @@ if (`$LASTEXITCODE -ne 0) {
         `$tn = "`$tn-`$(Get-Random -Min 1000 -Max 9999)"
         `$out = db create `$tn -d "ECSSSHtunnel" -e `$TunnelExpiration 2>&1
     }
-    `$idLine = `$out | Where-Object { `$_ -match "Tunnel ID" }
-    `$newId = if (`$idLine) { (`$idLine -split '\s+' | Select-Object -Last 1).Trim() } else { "" }
+    `$newId = Get-TunnelIdFromOutput `$out
     if (-not `$newId) { Write-Error "`$LogPrefix 重建失败: `$out"; exit 1 }
     `$TunnelId = `$newId
     db port create `$TunnelId -p `$SshPort --protocol auto --deny-anonymous 2>`$null | Out-Null
@@ -761,7 +805,14 @@ if (`$LASTEXITCODE -ne 0) {
 
 # ---- Step D: 启动 host（阻塞）----
 Write-Host "`$LogPrefix 启动 host，隧道: `$TunnelId"
-db host `$TunnelId
+# 记录自身 PID，setup 重跑时只停止自己启动的 host，不波及其他 devbridge 进程
+`$pidFile = "$ConfigDir\devbridge-ssh.pid"
+`$PID | Set-Content `$pidFile -Encoding UTF8
+try {
+    db host `$TunnelId
+} finally {
+    Remove-Item `$pidFile -ErrorAction SilentlyContinue
+}
 "@
 
 $wrapperContent | Set-Content $WrapperScript -Encoding UTF8
@@ -824,19 +875,24 @@ try {
 # ========== Step 7: 启动并验证 ==========
 Log-Step "7/7 启动并验证"
 
-# 先杀掉可能残留的 devbridge host 进程（隧道只允许一个 Host 连接）
-$oldProcs = Get-Process -Name "devbridge" -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -match "host" -or $_.CommandLine -match "tunnel" }
-if ($oldProcs) {
-    Log-Info "发现残留 devbridge 进程，正在清理..."
-    $oldProcs | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep -Seconds 2
-    Log-Info "已清理旧进程"
+# 隧道只允许一个 Host 连接。只停止本脚本此前启动的 host：
+# 计划任务托管的 wrapper + PID 文件记录的自启动进程。
+# 不再 Stop-Process 全部 devbridge 进程——那会连同其他用户/其他隧道的实例一起杀掉。
+$PidFile = "$ConfigDir\devbridge-ssh.pid"
+if (Test-Path $PidFile) {
+    $oldPid = (Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($oldPid) { $oldPid = "$oldPid".Trim() }
+    if ($oldPid -and (Get-Process -Id $oldPid -ErrorAction SilentlyContinue)) {
+        Log-Info "停止上次启动的 host (PID $oldPid)..."
+        Stop-Process -Id $oldPid -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Seconds 2
+    }
+    Remove-Item $PidFile -ErrorAction SilentlyContinue
 }
-# 更彻底的方式：杀掉所有 devbridge 进程（CLI 短命令已执行完，剩下的都是后台 host）
-$allDbProcs = Get-Process -Name "devbridge" -ErrorAction SilentlyContinue
-if ($allDbProcs) {
-    Log-Info "清理所有 devbridge 后台进程..."
-    $allDbProcs | Stop-Process -Force -ErrorAction SilentlyContinue
+$prevTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+if ($prevTask -and $prevTask.State -eq "Running") {
+    Log-Info "停止旧的计划任务进程..."
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
 }
 
@@ -870,6 +926,7 @@ if ($PlainText) {
     Write-Host " API Key:    明文存储 (-PlainText)" -ForegroundColor Yellow
 } else {
     Write-Host " API Key:    已加密存储 (AES-256-GCM + PBKDF2-SHA256)"
+    Write-Host " 加密边界:   UUID 派生密钥仅防误读，不防同机其他用户/管理员"
 }
 Write-Host ""
 Write-Host "------------------------------------------------------------"
