@@ -113,6 +113,8 @@ printf '%s' "$HW_API_KEY" | devbridge auth login
 
 Host 是前台长运行命令。`-d` 和 `-e` 只在 Host 同时创建隧道时描述新隧道。
 
+Host 原样透传访客的 `Host`，由网关注入 `X-Forwarded-For`、`X-Real-IP`、`X-Forwarded-Proto`、`X-Forwarded-Host`、`X-Forwarded-Port`；`devbridge host --help` 中列出了同一组头。详见 [转发到本地服务的请求头](../guide/host.md#转发到本地服务的请求头)。
+
 ### Host 参数
 
 | 参数                  | 说明                                                                                                                 |
