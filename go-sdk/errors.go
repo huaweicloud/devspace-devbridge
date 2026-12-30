@@ -6,35 +6,104 @@ package sdk
 
 import (
 	"errors"
+	"fmt"
+	"strings"
+	"time"
 
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/httpclient"
+	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/i18n"
 )
 
+// ErrMissingAPIKey is returned when no API key was configured.
 var ErrMissingAPIKey = errors.New("missing API key: set it via Config.APIKey or HW_API_KEY env var")
 
+// ErrAuthFailed is the sentinel for terminal authentication failures (expired
+// or invalid token/API key), matched with errors.Is.
+var ErrAuthFailed = errors.New("authentication failed")
+
+// AuthFailedError carries authentication details while unwrapping to ErrAuthFailed.
+// StatusCode is the handshake HTTP status (401/403), or 0 for other paths.
+type AuthFailedError struct {
+	StatusCode int
+	Message    string
+}
+
+func (e *AuthFailedError) Error() string {
+	base := i18n.T(i18n.MsgAuthFailed)
+	if detail := strings.TrimSpace(e.Message); detail != "" {
+		return fmt.Sprintf("%s: %s", base, detail)
+	}
+	return base
+}
+
+// Unwrap lets errors.Is(err, ErrAuthFailed) succeed.
+func (e *AuthFailedError) Unwrap() error { return ErrAuthFailed }
+
+// ErrTunnelNotFound reports a tunnel that does not exist (or was closed).
 var ErrTunnelNotFound = errors.New("tunnel not found")
 
+// ErrHostOffline reports that the tunnel exists but no Host has registered yet
+// (gateway close code 4004, or policy violation reason "host offline"). It is
+// transient: retrying can succeed once the Host registers.
+var ErrHostOffline = errors.New("host offline")
+
+// ErrDuplicateHost reports a duplicate host registration on the same tunnel.
 var ErrDuplicateHost = errors.New("host already connected for this tunnel")
 
+// ErrQuotaExceeded reports an exhausted account quota (tunnels or concurrent connections).
 var ErrQuotaExceeded = errors.New("account quota exceeded")
 
+// QuotaExceededError carries the gateway's retry hint from a WebSocket 4001
+// close reason and unwraps to ErrQuotaExceeded.
+type QuotaExceededError struct {
+	RetryAfter time.Duration
+	Reason     string
+}
+
+func (e *QuotaExceededError) Error() string {
+	if e.RetryAfter > 0 {
+		hint := fmt.Sprintf(i18n.T(i18n.MsgQuotaExceededRetryAfter), e.RetryAfter.String())
+		if reason := strings.TrimSpace(e.Reason); reason != "" {
+			return fmt.Sprintf("%s (%s: %s)", ErrQuotaExceeded.Error(), hint, reason)
+		}
+		return fmt.Sprintf("%s (%s)", ErrQuotaExceeded.Error(), hint)
+	}
+	if reason := strings.TrimSpace(e.Reason); reason != "" {
+		return fmt.Sprintf("%s: %s", ErrQuotaExceeded.Error(), reason)
+	}
+	return ErrQuotaExceeded.Error()
+}
+
+// Unwrap lets errors.Is(err, ErrQuotaExceeded) succeed.
+func (e *QuotaExceededError) Unwrap() error { return ErrQuotaExceeded }
+
+// ErrInvalidTunnelID reports a tunnel id that failed validation.
 var ErrInvalidTunnelID = errors.New("invalid tunnel id")
 
-var ErrInvalidTunnelName = errors.New("invalid tunnel name: only Chinese characters, letters, digits, hyphens, length 1-64")
+// ErrInvalidTunnelName reports a tunnel name that failed validation.
+var ErrInvalidTunnelName = errors.New(
+	"invalid tunnel name: only Chinese characters, letters, digits, " +
+		"hyphens, length 1-64")
 
-var ErrInvalidTunnelDescription = errors.New("invalid tunnel description: only Chinese characters, letters, digits, length 0-64")
+// ErrInvalidTunnelDescription reports a tunnel description that failed validation.
+var ErrInvalidTunnelDescription = errors.New(
+	"invalid tunnel description: only Chinese characters, letters, digits, " +
+		"length 0-64")
 
+// ErrInvalidPort reports a port outside the 1-65535 range.
 var ErrInvalidPort = errors.New("invalid port number: must be 1-65535")
 
+// ErrInvalidProtocol reports a protocol other than http, https or auto.
 var ErrInvalidProtocol = errors.New("invalid protocol: must be http, https, or auto")
 
+// ErrInvalidScope reports a token scope other than host or connect.
 var ErrInvalidScope = errors.New("invalid token scope: must be host or connect")
 
 // APIError represents a business error returned by the server.
 type APIError = httpclient.APIError
 
 // IsAPIError reports whether err is an APIError and returns its code.
-func IsAPIError(err error) (code string, ok bool) {
+func IsAPIError(err error) (string, bool) {
 	var apiErr *APIError
 	if errors.As(err, &apiErr) {
 		return apiErr.Code, true

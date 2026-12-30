@@ -199,7 +199,9 @@ if err != nil {
 	case errors.Is(err, sdk.ErrDuplicateHost):
 		// A Host is already running
 	case errors.Is(err, sdk.ErrQuotaExceeded):
-		// Quota exceeded
+		// Quota exceeded; a WS 4001 rejection with `retry after Ns` also
+		// matches this sentinel and surfaces the wait in the message and
+		// via *sdk.QuotaExceededError (RetryAfter field)
 	case errors.Is(err, sdk.ErrInvalidTunnelID):
 		// Invalid tunnel ID format
 	case errors.Is(err, sdk.ErrInvalidTunnelDescription):

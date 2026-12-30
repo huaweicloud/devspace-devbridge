@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package config
 
 import (
@@ -6,21 +10,46 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/google/renameio/v2/maybe"
+	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 	"gopkg.in/yaml.v3"
 
 	"huawei.com/devbridge/internal/i18n"
 )
 
-var DefaultServerDomain = "https://bridge.developer.myhuaweicloud.com"
+// DefaultServerDomain is the default devbridge REST API base URL.
+var DefaultServerDomain = devbridge.DefaultAPIBaseURL
 
-// RelayControllerPath is the REST API path prefix for the relay controller.
-// /v1: new-style API path (open-api-inner and relay-controller segments removed).
+const defaultNSServerDomain = "https://ns.developer.myhuaweicloud.com"
+
+// NSServerDomain is the base URL of the API Key validation service. The
+// validation endpoint is served on a dedicated host, separate from the
+// business REST API; it is injected via ldflags.
+var NSServerDomain = defaultNSServerDomain
+
+// ResolveAuthCheckDomain returns the base URL used for API Key validation.
+// Builds that only override DefaultServerDomain keep validating against that
+// custom server instead of the production NS host.
+func ResolveAuthCheckDomain() string {
+	if NSServerDomain == defaultNSServerDomain && DefaultServerDomain != devbridge.DefaultAPIBaseURL {
+		return DefaultServerDomain
+	}
+	return NSServerDomain
+}
+
+// RelayControllerPath is the new-style REST API path prefix.
 const RelayControllerPath = "/v1"
+
+// Config file and directory permissions: owner-only access.
+const (
+	dirPerm  os.FileMode = 0o700
+	filePerm os.FileMode = 0o600
+)
 
 var errKeyNotFound = errors.New(i18n.T(i18n.Msg.Config.KeyNotFound))
 
 var (
-	configMu sync.Mutex
+	fileMu sync.Mutex
 )
 
 func configPath() (string, error) {
@@ -31,6 +60,7 @@ func configPath() (string, error) {
 	return filepath.Join(home, ".huawei", "devbridge", "config.yaml"), nil
 }
 
+// Load reads the CLI config file, returning an empty map when it is missing.
 func Load() (map[string]any, error) {
 	path, err := configPath()
 	if err != nil {
@@ -53,33 +83,34 @@ func Load() (map[string]any, error) {
 	return cfg, nil
 }
 
+// Save atomically writes the CLI config file.
 func Save(cfg map[string]any) error {
-	configMu.Lock()
-	defer configMu.Unlock()
+	fileMu.Lock()
+	defer fileMu.Unlock()
 
 	path, err := configPath()
 	if err != nil {
 		return err
 	}
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := os.MkdirAll(dir, dirPerm); err != nil {
 		return err
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
+	if err := os.Chmod(dir, dirPerm); err != nil {
 		return err
 	}
 
-	if len(cfg) == 0 {
-		return os.WriteFile(path, nil, 0o600)
+	var data []byte
+	if len(cfg) > 0 {
+		data, err = yaml.Marshal(cfg)
+		if err != nil {
+			return err
+		}
 	}
-	data, err := yaml.Marshal(cfg)
-	if err != nil {
+	if err := maybe.WriteFile(path, data, filePerm); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
-		return err
-	}
-	return os.Chmod(path, 0o600)
+	return os.Chmod(path, filePerm)
 }
 
 func get(key string) (any, bool) {

@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package auth
 
 import (
@@ -10,17 +14,21 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
+	"runtime"
 	"time"
 
-	"huawei.com/devbridge/internal/i18n"
-
 	"github.com/cli/browser"
+
+	"huawei.com/devbridge/internal/i18n"
 )
 
+// Credential carries the devbridge API key obtained at login.
 type Credential struct {
 	APIKey string `json:"api_key" yaml:"api_key"`
 }
 
+// UserInfo identifies the logged-in user in login command output.
 type UserInfo struct {
 	UserName string `json:"user_name" yaml:"user_name"`
 	UserID   string `json:"user_id"   yaml:"user_id"`
@@ -55,21 +63,27 @@ var (
 const (
 	loginOriginParam = "devbridge"
 	loginPageURL     = "%s/space/devbridge/redirect?%s"
+	apiKeyPagePath   = "/space/devbridge?tab=apikey"
 	envHWAPIKey      = "HW_API_KEY"
 
 	loginSuccessCode = "0000"
+
+	loginTimeout         = 5 * time.Minute // browser login wait
+	maxCallbackBodyBytes = 4096            // login callback body limit
 )
 
+// LoginURL is the Huawei Cloud developer-station page that starts the browser login flow.
 var LoginURL = "https://devstation.ulanqab.huawei.com"
 
-func hcBrowserLogin() (Credential, *UserInfo, error) {
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return Credential{}, nil, err
+// browserSessionAvailable reports whether a graphical session exists for browser login.
+func browserSessionAvailable(getenv func(string) string, goos string) bool {
+	if goos != "linux" {
+		return true
 	}
-	defer func() { _ = listener.Close() }()
-	port := listener.Addr().(*net.TCPAddr).Port
+	return getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
+}
 
+func buildLoginRedirectURL(port int) string {
 	lang := "en-us"
 	if i18n.DetectSystemLang() == i18n.ZH {
 		lang = "zh-cn"
@@ -78,19 +92,25 @@ func hcBrowserLogin() (Credential, *UserInfo, error) {
 	params.Set("origin", loginOriginParam)
 	params.Set("language", lang)
 	params.Set("callback", fmt.Sprintf("%d", port))
-	redirectURL := fmt.Sprintf(loginPageURL, LoginURL, params.Encode())
+	return fmt.Sprintf(loginPageURL, LoginURL, params.Encode())
+}
 
+// openLoginPage opens the login page and returns a hint error when no browser is available.
+func openLoginPage(redirectURL string) error {
 	slog.Debug(i18n.T(i18n.Msg.Auth.OpenBrowser))
 	if err := browser.OpenURL(redirectURL); err != nil {
 		slog.Debug("open browser failed", "err", err)
-		apikeyPageURL := LoginURL + "/space/devbridge?tab=apikey"
-		return Credential{}, nil, fmt.Errorf(i18n.T(i18n.Msg.Auth.NoBrowserHint), apikeyPageURL)
+		apikeyPageURL := LoginURL + apiKeyPagePath
+		return fmt.Errorf(i18n.T(i18n.Msg.Auth.NoBrowserHint), apikeyPageURL)
 	}
 	slog.Debug(i18n.T(i18n.Msg.Auth.BrowserOpened))
+	fmt.Println(fmt.Sprintf(i18n.T(i18n.Msg.Auth.LoginWaitHint), LoginURL+apiKeyPagePath))
+	return nil
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	defer cancel()
-
+// waitForLoginCallback serves the auth callback until the browser posts a result
+// or the timeout expires.
+func waitForLoginCallback(listener net.Listener) (Credential, *UserInfo, error) {
 	resultCh := make(chan callbackResponse, 1)
 	errCh := make(chan error, 1)
 
@@ -106,7 +126,10 @@ func hcBrowserLogin() (Credential, *UserInfo, error) {
 		}
 	}()
 
-	slog.Debug("waiting for browser login callback", "port", port)
+	slog.Debug("waiting for browser login callback")
+	ctx, cancel := context.WithTimeout(context.Background(), loginTimeout)
+	defer cancel()
+
 	select {
 	case resp := <-resultCh:
 		cred := Credential{
@@ -120,8 +143,33 @@ func hcBrowserLogin() (Credential, *UserInfo, error) {
 	case err := <-errCh:
 		return Credential{}, nil, err
 	case <-ctx.Done():
-		return Credential{}, nil, errLoginTimeout
+		return Credential{}, nil, fmt.Errorf("%w\n%s", errLoginTimeout, fmt.Sprintf(i18n.T(i18n.Msg.Auth.LoginTimeoutHint), LoginURL+apiKeyPagePath))
 	}
+}
+
+func hcBrowserLogin() (Credential, *UserInfo, error) {
+	// Headless Linux cannot open a browser at all (even when xdg-open exists):
+	// fail fast with the API key guidance instead of waiting out the timeout.
+	if !browserSessionAvailable(os.Getenv, runtime.GOOS) {
+		return Credential{}, nil, fmt.Errorf(i18n.T(i18n.Msg.Auth.NoBrowserHint), LoginURL+apiKeyPagePath)
+	}
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return Credential{}, nil, err
+	}
+	defer func() {
+		if err := listener.Close(); err != nil {
+			slog.Debug("login listener close failed", "err", err)
+		}
+	}()
+	port := listener.Addr().(*net.TCPAddr).Port
+
+	if err := openLoginPage(buildLoginRedirectURL(port)); err != nil {
+		return Credential{}, nil, err
+	}
+
+	return waitForLoginCallback(listener)
 }
 
 func handleLoginCallback(
@@ -140,7 +188,7 @@ func handleLoginCallback(
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxCallbackBodyBytes))
 	if err != nil {
 		errCh <- err
 		http.Error(w, "bad request", http.StatusBadRequest)
@@ -158,7 +206,9 @@ func handleLoginCallback(
 		return
 	}
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte("OK"))
+	if _, err := w.Write([]byte("OK")); err != nil {
+		slog.Debug("login callback write failed", "err", err)
+	}
 	resultCh <- resp
 }
 
@@ -168,7 +218,7 @@ func parseLoginCallbackBody(body []byte) (callbackResponse, error) {
 		return callbackResponse{}, err
 	}
 	if envelope.ErrorCode != loginSuccessCode {
-		apikeyPageURL := LoginURL + "/space/devbridge?tab=apikey"
+		apikeyPageURL := LoginURL + apiKeyPagePath
 		return callbackResponse{}, fmt.Errorf("%s: %w\n%s", i18n.T(i18n.Msg.Auth.LoginFailed), &loginError{
 			Code:    envelope.ErrorCode,
 			Message: envelope.ErrorMsg,
@@ -177,6 +227,7 @@ func parseLoginCallbackBody(body []byte) (callbackResponse, error) {
 	return envelope.Result, nil
 }
 
+// HCAuth logs in with apiKey, or via the browser when it is empty, and returns the credential and user info.
 func HCAuth(apiKey string) (Credential, *UserInfo, error) {
 	if apiKey != "" {
 		return Credential{
@@ -184,4 +235,22 @@ func HCAuth(apiKey string) (Credential, *UserInfo, error) {
 		}, nil, nil
 	}
 	return hcBrowserLogin()
+}
+
+// Login reuses a valid stored credential, or verifies and stores a new one.
+func Login(apiKey string) error {
+	if apiKey == "" {
+		if cred := ReadValidAPIKey(); cred != nil && VerifyAPIKey(cred.APIKey) == nil {
+			return nil
+		}
+	}
+
+	cred, userInfo, err := HCAuth(apiKey)
+	if err != nil {
+		return err
+	}
+	if err := VerifyAPIKey(cred.APIKey); err != nil {
+		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.LoginFailed), err)
+	}
+	return StoreCredential(CredentialName, &cred, userInfo)
 }

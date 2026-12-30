@@ -63,11 +63,13 @@ A Host token can't be used for Connect, and a Connect token can't be used for Ho
 
 Connect is a long-running foreground command. It automatically tries to reconnect after brief network interruptions; press `Ctrl+C` to stop.
 
+During a gateway restart, Connect may receive a `4002` (`tunnel not found`) or `4004` (`host offline`) close before the Host has registered again. When the tunnel is known to exist, Connect retries with bounded backoff (at most 5 consecutive failures) and re-establishes the local port mappings once the Host comes back. A tunnel that is missing or expired still fails fast.
+
 The following cases require manual handling:
 
 - login credentials have expired
 - the tunnel has expired or been deleted
-- Host is not currently running
+- Host is still offline after Connect's bounded retries
 - the port has been deleted or its protocol has changed
 - the local port is already in use by another process
 

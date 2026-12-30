@@ -6,31 +6,36 @@ package config
 
 import (
 	"strings"
+
+	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
 )
 
 // ServerAddr is the WebSocket gateway address (host:port), injected via ldflags.
-var ServerAddr = "gateway.devbridge-s2.hwtunnel.com:443"
+var ServerAddr = devbridge.DefaultGatewayAddr
 
 // ServerHost is the WebSocket gateway SNI host, injected via ldflags.
-var ServerHost = "devbridge-s2.hwtunnel.com"
+var ServerHost = devbridge.DefaultGatewayHost
+
+// DevboxHost is the SNI host for devbox-scoped API keys, injected via ldflags.
+var DevboxHost = "devbox-s2.hwtunnel.com"
+
+// DevbridgeHost is the SNI host for devbridge-scoped API keys, injected via ldflags.
+var DevbridgeHost = devbridge.DefaultGatewayHost
 
 // ResolveGatewayAddr returns the WebSocket gateway address.
 func ResolveGatewayAddr() string {
 	return ServerAddr
 }
 
-// ResolveGatewayHost returns the WebSocket gateway SNI host for the given API
-// key. Precedence: API key scope inference (devbox_ -> devbox-s2.hwtunnel.com,
-// devbridge_ -> devbridge-s2.hwtunnel.com) > ldflags-injected build default.
-// The SNI cluster label must match the JWT cluster claim, which the backend
-// derives from the API key scope, so inferring the host from the key keeps
-// host/connect sessions accepted by the gateway.
+// ResolveGatewayHost returns the gateway SNI host for apiKey, inferred from the
+// API key scope and falling back to the build default.
 func ResolveGatewayHost(apiKey string) string {
 	switch {
 	case strings.HasPrefix(apiKey, "devbox_"):
-		return "devbox-s2.hwtunnel.com"
+		return DevboxHost
 	case strings.HasPrefix(apiKey, "devbridge_"):
-		return "devbridge-s2.hwtunnel.com"
+		return DevbridgeHost
+	default: // unknown key scopes fall back to the generic gateway host
 	}
 	return ServerHost
 }

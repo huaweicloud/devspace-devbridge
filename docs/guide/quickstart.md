@@ -10,7 +10,7 @@ description: Install the DevBridge CLI, log in, host a local service through Dev
 ## Prerequisites
 
 - Install the DevBridge CLI and confirm that `devbridge version` runs properly. See [Install the DevBridge CLI](./install.md).
-- Log in: use interactive login for personal environments and an API key for automated environments. See [Login and credentials](./authentication.md).
+- Log in: use interactive login for personal environments and an API key for automated environments. For headless or container environments, use an API key as described in [Headless and container environments](./authentication.md#headless-and-container-environments). See [Login and credentials](./authentication.md).
 - Have a second device ready to verify Connect mode (it must also have the CLI installed and be logged in).
 
 ::: info When to use DevBridge

@@ -29,6 +29,14 @@ devbridge host <tunnelId>
 
 Host automatically requests a new Host token, loads the tunnel's full port configuration, connects to the relay service, and begins forwarding. The command keeps running in the foreground; press `Ctrl+C` to stop it.
 
+To apply a port list to an existing tunnel while hosting, pass `-p`:
+
+```bash
+devbridge host <tunnelId> -p 8080 -p 3000
+```
+
+The listed ports replace the tunnel's configured port list: missing ports are created with the `auto` protocol and anonymous access denied, and ports not in the list are removed from the tunnel. The Host then forwards these ports in static mode. After changing the port configuration, restart the Host with the updated list. See [How port changes take effect](./ports.md#how-port-changes-take-effect).
+
 ## Create and host immediately
 
 When you don't have a reusable tunnel, you can have Host create a temporary tunnel:
@@ -60,6 +68,16 @@ devbridge host <tunnelId> --api-key <key>
 ```
 
 This mode still queries the tunnel's port configuration through the API, but skips the token-issuance step.
+
+## Port refresh and Host online status
+
+When the Host is started without explicit ports, it refreshes the tunnel's port list through the API at most once per second. Ports added with `devbridge port create` (and removed with `devbridge port delete`) are therefore applied to a running Host without a restart. See [How port changes take effect](./ports.md#how-port-changes-take-effect) for the static port mode, where a restart is required.
+
+`devbridge show <tunnelId>` reports a **Host Online Status** field: `online` means at least one Host is connected to the tunnel and forwarding traffic; `offline` means the tunnel is not currently served by any Host.
+
+::: tip
+`devbridge limits` is an account-level quota view and does not include per-tunnel Host status; use `devbridge show <tunnelId>` for that.
+:::
 
 ## Access the tunnel URL
 

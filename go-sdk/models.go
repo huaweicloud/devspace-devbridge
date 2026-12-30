@@ -31,6 +31,11 @@ type TunnelStatus struct {
 	TotalDownloadBytes    int64 `json:"totalDownloadBytes"`
 }
 
+// HostOnline reports whether the tunnel has a connected Host; nil means offline.
+func (s *TunnelStatus) HostOnline() bool {
+	return s != nil && s.HostConnectionCount > 0
+}
+
 // Port represents a port configuration.
 type Port struct {
 	TunnelID       string `json:"tunnelId"`

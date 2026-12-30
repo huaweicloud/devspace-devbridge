@@ -1,6 +1,6 @@
 # Troubleshooting Guide
 
-This document covers common issues and their solutions when using DevBridge CLI (v0.2.x).
+This document covers common issues and their solutions when using DevBridge CLI (v0.2.x+).
 
 ## Table of Contents
 
@@ -25,7 +25,7 @@ This document covers common issues and their solutions when using DevBridge CLI 
 
 ```bash
 # Check if binary exists
-ls -la ~/.huawei/bin/devbridge
+ls -l "$HOME/.huawei/bin/devbridge"
 
 # If exists, add to PATH
 echo 'export PATH="$HOME/.huawei/bin:$PATH"' >> ~/.bashrc
@@ -64,7 +64,7 @@ bash /tmp/devbridge_install.sh -s
 
 **Cause:** The installed client predates the tunnel domain switch from `*.cn-north-4-bridge.myhuaweicloud.com` to the new cluster domain.
 
-**Solution:** Reinstall from the official channel (see [CLI Installation Guide](cli-installation-guide.md)) to get v0.2.x, then **re-create tunnels** (old tunnels were invalidated).
+**Solution:** Reinstall from the official channel (see [CLI Installation Guide](cli-installation-guide.md)) to get v0.2.x+, then **re-create tunnels** (old tunnels were invalidated).
 
 ### Problem: Installation script fails to download
 
@@ -82,16 +82,19 @@ bash /tmp/devbridge_install.sh -s
 
 ### Problem: `devbridge auth login` does not open browser
 
-**Cause:** No default browser configured or headless environment.
+**Cause:** No default browser configured, headless/container/SSH environment without a graphical session, or the login callback timed out.
 
 **Solution:**
 
-1. The CLI will display a URL — copy and open it manually in a browser.
-2. For headless environments, use an **API Key**:
+1. In headless / container / SSH environments, the CLI detects that no graphical session exists, skips the browser wait, and exits with guidance to supply an API Key via `HW_API_KEY` or stdin.
+2. If a graphical session exists, the CLI prints a URL — copy and open it manually in a browser.
+3. For headless environments, use an **API Key**:
 
 ```bash
 export HW_API_KEY="<your-api-key>"
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
+# Or keep it out of shell history too:
+printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
 ### Problem: `Authentication failed: invalid credentials`
@@ -106,7 +109,7 @@ devbridge auth login --api-key "$HW_API_KEY"
 ```bash
 export HW_API_KEY="<new-api-key>"
 devbridge auth logout
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
 ```
 
 ### Problem: `Authentication failed: access denied`
@@ -126,7 +129,7 @@ devbridge auth login --api-key "$HW_API_KEY"
 devbridge auth status
 # → Re-create API Key if deleted/expired
 # → Inject via HW_API_KEY
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
 ```
 
 **❌ Incorrect approach:**
@@ -169,8 +172,8 @@ devbridge create my-tunnel -d "测试" -e 8
 **Solution:**
 
 1. Check network connectivity.
-2. Run `devbridge ping <uri>` to test connectivity.
-3. Confirm your client is v0.2.x (old clients cannot connect after the domain switch).
+2. Run a bounded probe: `timeout 5 devbridge ping <uri>` (or Ctrl+C after watching a few lines).
+3. Confirm your client is v0.2.x+ (old clients cannot connect after the domain switch).
 
 ---
 
@@ -216,17 +219,70 @@ devbridge port create <tunnelId> -p 8080 --protocol https
 
 ### Problem: `Host failed: local service not reachable`
 
-**Cause:** No service is running on the specified local port.
+**Cause:** No service is running on the specified local port, or the service listens only on the loopback address.
 
 **Solution:**
 
-1. Verify the local service is running:
+1. Check the listening address first — not just whether the process is alive:
+
+```bash
+ss -tlnp | grep 8080
+# ✅ Expected: LISTEN 0 511 0.0.0.0:8080 0.0.0.0:*
+# ❌ Problem:  LISTEN 0 511 127.0.0.1:8080 127.0.0.1:*   (loopback only)
+```
+
+1. If the address is `127.0.0.1`/`::1`, rebind to `0.0.0.0` (see the entry below) and restart the service before running `devbridge host`.
+1. If the address is already `0.0.0.0`, confirm the service responds:
 
 ```bash
 curl http://localhost:8080
 ```
 
-2. Start the service before running `devbridge host`.
+1. Start the service before running `devbridge host`.
+
+### Problem: Tunnel created but the public URL is unreachable (Host is running)
+
+**Cause:** The local service listens only on the loopback address (`127.0.0.1`/`localhost`/`::1`) instead of `0.0.0.0`. `devbridge host` can still create the tunnel and print a public URL, but relay traffic forwarded to the host's non-loopback interface never reaches the service — a silent failure.
+
+> ⚠️ A successful `curl http://localhost:<port>` does **not** prove the bind is correct: loopback curl succeeds even if the service binds only `127.0.0.1`. Check the listening address directly.
+
+**Solution:**
+
+1. Check the actual listening address:
+
+```bash
+ss -tlnp | grep <port>
+# ✅ Expected: LISTEN 0 511 0.0.0.0:<port> 0.0.0.0:*
+# ❌ Problem:  LISTEN 0 511 127.0.0.1:<port> 127.0.0.1:*   (loopback only)
+```
+
+1. If it is `127.0.0.1`/`::1`, bind the service to `0.0.0.0`: `python3 -m http.server <port> --bind 0.0.0.0`; Flask `app.run(host="0.0.0.0")`; Django `runserver 0.0.0.0:<port>`; Node `server.listen(<port>, "0.0.0.0")`; Go `http.ListenAndServe("0.0.0.0:<port>", nil)`; Vite `npm run dev -- --host 0.0.0.0`.
+1. Restart the service so it listens on the new address; verify with `ss -tlnp | grep <port>` that it is now `0.0.0.0:<port>`.
+1. If needed, restart the host process (`db_process_stop <pid>` then `db_host <tunnelId>`).
+1. Get the authoritative public URL with `db_tunnel_url <tunnelId>` (do not construct the domain manually) and verify access again.
+
+### Problem: Tunnel exists but public URL returns 404 or 502/503 (`host offline`)
+
+**Cause:** The tunnel exists, but no Host is currently connected to it (or the gateway has not yet returned a dedicated offline status). A missing/expired tunnel also yields `404 tunnel not found`, so the two cases can look the same.
+
+**Solution:**
+
+1. Run `devbridge show <tunnelId>` and check the **Host Online Status** field:
+   - **Online** — at least one Host is connected; check the local service, port configuration and protocol.
+   - **Offline** — no Host is connected; start it with `db_host <tunnelId>`.
+2. If the tunnel was deleted or expired, recreate it and reconfigure ports.
+3. If the URL returns `502`/`503` with `Retry-After`, wait for the indicated time and retry; the gateway is reporting that the tunnel has no Host serving it.
+
+### Problem: A newly added (or deleted) port does not take effect while Host is running
+
+**Cause:** If Host was started with explicit static ports (`devbridge host <tunnelId> -p <ports>`, or fixed ports from `--token`), it forwards only those ports. In dynamic port mode (`devbridge host <tunnelId>` without `-p`), the running Host refreshes the tunnel's port list automatically (about once per second), so port changes usually take effect within about a second without a restart.
+
+**Solution:**
+
+1. Check **Host Online Status** with `devbridge show <tunnelId>`; if Offline, start the Host.
+2. Confirm whether Host was started with `-p`. If so, restart it with the updated port list; the CLI prints the restart command in its hint.
+3. For dynamic mode, wait about a second after `port create` / `port delete` and try the public URL again.
+4. If the port is still unreachable, check that the local service listens on `0.0.0.0` (see above) and that the port's anonymous-access policy allows the intended access.
 
 ### Problem: `Host failed: tunnel expired`
 
@@ -257,7 +313,7 @@ devbridge -v host <tunnelId>
 
 **Cause:** Client is outdated (v0.1.x); the 2026-09-20 domain switch invalidated old endpoints.
 
-**Solution:** Upgrade to v0.2.x and recreate tunnels.
+**Solution:** Upgrade to v0.2.x+ and recreate tunnels.
 
 ---
 
@@ -329,11 +385,24 @@ devbridge host <tunnelId>
 export SSL_CERT_FILE=/path/to/ca-bundle.crt
 ```
 
+### Problem: Public URL returns HTTP 429 (Too Many Requests)
+
+**Cause:** The relay's data-plane rate limit was hit:
+
+- Response body `rate limit exceeded` — the per-(tunnel, port) HTTP request-rate limit was exhausted.
+- Response body `too many concurrent connections` — the per-tunnel concurrent-connection limit was reached.
+
+**Solution:**
+
+1. Read the response body to distinguish which limit was hit.
+2. Reduce request rate or close idle connections / lower concurrency.
+3. Retry with backoff (and jitter); when the gateway returns `Retry-After`, wait for the indicated time before retrying. Do not retry tightly — it keeps the limit exhausted.
+
 ### Problem: Old domain no longer works
 
 **Cause:** 2026-09-20 domain switch: old `*.cn-north-4-bridge.myhuaweicloud.com` endpoints stopped working; old clients cannot connect.
 
-**Solution:** Upgrade client to v0.2.x and recreate tunnels. New addresses use the new cluster domain, e.g. `https://<tunnelId>.<clusterId>.myhuaweicloud.com` (in practice `*.devbridge-s2.hwtunnel.com`).
+**Solution:** Upgrade client to v0.2.x+ and recreate tunnels. New addresses use the new cluster domain, e.g. `https://<tunnelId>.<clusterId>.myhuaweicloud.com` (in practice `*.devbridge-s2.hwtunnel.com`).
 
 ---
 
@@ -346,7 +415,7 @@ export SSL_CERT_FILE=/path/to/ca-bundle.crt
 **Solution:**
 
 1. Re-create an API Key at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
-2. Inject and re-login: `export HW_API_KEY=<key>` then `devbridge auth login --api-key "$HW_API_KEY"`.
+2. Inject and re-login: `export HW_API_KEY="<your-api-key>"` then `devbridge auth login` (the CLI reads the env var, so the key never appears in argv).
 
 ### Problem: `403 Forbidden: token expired`
 
@@ -357,7 +426,7 @@ export SSL_CERT_FILE=/path/to/ca-bundle.crt
 ```bash
 devbridge auth logout
 export HW_API_KEY="<new-api-key>"
-devbridge auth login --api-key "$HW_API_KEY"
+devbridge auth login
 ```
 
 ---
@@ -372,7 +441,7 @@ If the issue persists after trying the solutions above:
 devbridge -v <command>
 ```
 
-2. **Check version** — ensure you are using v0.2.x:
+2. **Check version** — ensure you are using v0.2.x+ (latest recommended):
 
 ```bash
 devbridge version

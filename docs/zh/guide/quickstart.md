@@ -10,7 +10,7 @@ description: 安装 DevBridge CLI，登录并通过开发隧道托管本地服�
 ## 准备工作
 
 - 已安装 DevBridge CLI，并确认 `devbridge version` 可以正常执行，参阅[安装 DevBridge CLI](./install.md)；
-- 已完成登录：个人环境使用交互登录，自动化环境使用 API Key，参阅[登录与凭证](./authentication.md)；
+- 已完成登录：个人环境使用交互登录，自动化环境使用 API Key，无浏览器或容器环境请按[无浏览器与容器环境](./authentication.md#无浏览器与容器环境)小节使用 API Key，参阅[登录与凭证](./authentication.md)；
 - 另一台设备可用于验证 Connect 模式（需同样安装并登录）。
 
 ::: info 适用场景

@@ -11,39 +11,25 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"os"
 	"regexp"
+	"slices"
 
 	"github.com/huaweicloud/devspace-devbridge/go-sdk/internal/httpclient"
 )
 
+// Default API and WebSocket gateway endpoints used when none are configured.
 const (
 	DefaultAPIBaseURL  = "https://bridge.developer.myhuaweicloud.com"
 	DefaultGatewayAddr = "gateway.devbridge-s2.hwtunnel.com:443"
 	DefaultGatewayHost = "devbridge-s2.hwtunnel.com"
-
-	// apiVersionPrefix is the REST API version segment, prepended to every
-	// request path so the server can route by version without relying on the
-	// caller to prepend it to the base URL.
-	apiVersionPrefix = "/v1"
 )
 
-// DefaultClusterID is the cluster used when creating new tunnels.
-// It is a var (not const) so builds can override it via ldflags
-// (-X github.com/huaweicloud/devspace-devbridge/go-sdk.DefaultClusterID=...).
-var DefaultClusterID = "devbridge-s2"
-
-var (
-	tunnelIDRegexp   = regexp.MustCompile(`^[a-z2-7]{8}$`)
-	tunnelNameRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]([\x{4e00}-\x{9fa5}A-Za-z0-9-]{0,62}[\x{4e00}-\x{9fa5}A-Za-z0-9])?$`)
-	tunnelDescRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]{0,64}$`)
-)
-
-// AllPortsSentinel is the "all ports" sentinel value, corresponding to -1 in the backend.
-// It only matters for visitor URL access (the gateway routes any port by SNI);
-// host/connect SSH port forwarding must not forward this value.
+// AllPortsSentinel is the "all ports" sentinel (-1) used for visitor URL access.
+// SSH port forwarding must not forward it.
 const AllPortsSentinel = -1
 
 // Config holds the SDK client configuration. A zero Config is valid —
@@ -65,20 +51,16 @@ type Config struct {
 	// Defaults to DefaultGatewayHost.
 	GatewayHost string
 
-	// WSHeaders are extra headers merged into every WebSocket handshake
-	// (host/connect). The SDK does not interpret them; it only forwards them,
-	// so a caller like the CLI can inject e.g. a User-Agent without the SDK
-	// knowing its meaning. A nil map adds nothing.
+	// WSHeaders are extra headers merged into every WebSocket handshake. The SDK
+	// only forwards them; a nil map adds nothing.
 	WSHeaders http.Header
 
-	// OutputWriter receives user-facing output (connection progress,
-	// hosted ports, forwarding info). Defaults to os.Stdout; set it to
-	// io.Discard to silence these outputs.
+	// OutputWriter receives user-facing output; defaults to os.Stdout. Set it to
+	// io.Discard to silence it.
 	OutputWriter io.Writer
 
-	// HTTPClient, when non-nil, is used for REST API requests instead of the
-	// SDK default client. It allows the caller (e.g. the CLI) to inject a
-	// custom transport or headers without changing other SDK behavior.
+	// HTTPClient is used for REST API requests instead of the SDK default when
+	// non-nil, letting callers inject a custom transport or headers.
 	HTTPClient *http.Client
 }
 
@@ -115,14 +97,8 @@ type Devbridge struct {
 	tlsSessionCache tls.ClientSessionCache
 }
 
-// New creates a new SDK client from the given Config.
-// A zero Config is valid; APIKey falls back to HW_API_KEY env var,
-// and other fields fall back to sensible defaults.
-//
-// As part of initialization it starts a background DNS lookup for the gateway
-// address to warm the OS resolver cache, and installs a shared TLS session
-// cache so reconnects reuse TLS session tickets instead of re-negotiating
-// from scratch.
+// New creates a new SDK client from cfg. A zero Config is valid: APIKey falls back
+// to HW_API_KEY and other fields to their defaults.
 func New(cfg Config) *Devbridge {
 	resolved := cfg.resolve()
 	d := &Devbridge{
@@ -139,9 +115,7 @@ func New(cfg Config) *Devbridge {
 	return d
 }
 
-// warmDNS primes the OS DNS resolver cache for the gateway address so the
-// first WebSocket dial does not pay the full resolution cost. Best-effort:
-// failures are ignored and the dial falls back to its own resolution.
+// warmDNS primes the OS DNS cache for the gateway address; failures are ignored.
 func warmDNS(gatewayAddr string) {
 	host, _, err := net.SplitHostPort(gatewayAddr)
 	if err != nil {
@@ -150,7 +124,11 @@ func warmDNS(gatewayAddr string) {
 	if net.ParseIP(host) != nil {
 		return
 	}
-	_, _ = net.LookupHost(host)
+	if _, err := net.LookupHost(host); err != nil {
+		// DNS pre-warm is best-effort: failures surface later in the actual
+		// request path, so they are only noted here, not propagated.
+		slog.Default().Debug("dns pre-warm failed", "host", host, "err", err)
+	}
 }
 
 func (d *Devbridge) statusf(format string, args ...any) {
@@ -160,6 +138,13 @@ func (d *Devbridge) statusf(format string, args ...any) {
 func (d *Devbridge) statusln(args ...any) {
 	_, _ = fmt.Fprintln(d.outputWriter, args...)
 }
+
+var (
+	tunnelIDRegexp   = regexp.MustCompile(`^[a-z2-7]{8}$`)
+	tunnelNameRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]` +
+		`([\x{4e00}-\x{9fa5}A-Za-z0-9-]{0,62}[\x{4e00}-\x{9fa5}A-Za-z0-9])?$`)
+	tunnelDescRegexp = regexp.MustCompile(`^[\x{4e00}-\x{9fa5}A-Za-z0-9]{0,64}$`)
+)
 
 func validateTunnelID(id string) error {
 	if !tunnelIDRegexp.MatchString(id) {
@@ -186,24 +171,16 @@ func validatePortNumber(port int) error {
 	if port == AllPortsSentinel {
 		return nil
 	}
-	if port < 1 || port > 65535 {
+	if port <= 0 || port > math.MaxUint16 {
 		return fmt.Errorf("%w: got %d", ErrInvalidPort, port)
 	}
 	return nil
 }
 
-// filterForwardPorts filters out the "all ports" sentinel value and returns only real ports (1-65535).
-// host/connect SSH port forwarding must not forward -1 (the sentinel maps to uint32 4294967295,
-// which is not a valid listening port); it only matters for visitor URL access.
+// filterForwardPorts drops the AllPortsSentinel (-1), which is only valid for
+// visitor URL access and cannot be forwarded over SSH.
 func filterForwardPorts(ports []int) []int {
-	out := make([]int, 0, len(ports))
-	for _, p := range ports {
-		if p == AllPortsSentinel {
-			continue
-		}
-		out = append(out, p)
-	}
-	return out
+	return slices.DeleteFunc(slices.Clone(ports), func(p int) bool { return p == AllPortsSentinel })
 }
 
 func validateProtocol(protocol string) error {

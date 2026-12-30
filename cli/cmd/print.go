@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -9,7 +13,16 @@ import (
 	"huawei.com/devbridge/internal/i18n"
 )
 
-func printKV(kv [][2]string) {
+const (
+	hoursPerDay       = 24 // hours rendered as one day
+	durationPrecision = 10 // fractional digit when rounding durations
+	padKeyGap         = 5  // blank column between key and value
+)
+
+// kvPair is a key/value column pair rendered by printKV.
+type kvPair = [][2]string
+
+func printKV(kv kvPair) {
 	maxKeyWidth := 0
 	for _, pair := range kv {
 		w := i18n.DisplayWidth(pair[0])
@@ -17,52 +30,54 @@ func printKV(kv [][2]string) {
 	}
 	for _, pair := range kv {
 		keyWithColon := pair[0] + ":"
-		paddedKey := i18n.PadRight(keyWithColon, maxKeyWidth+5)
+		paddedKey := i18n.PadRight(keyWithColon, maxKeyWidth+padKeyGap)
 		fmt.Printf("%s%s\n", paddedKey, pair[1])
 	}
 }
 
-func printTable(headers []string, rows [][]string) {
+// computeColumnWidths returns the display width of each table column, counting wide runes as two cells.
+func computeColumnWidths(headers []string, rows [][]string) []int {
 	colWidths := make([]int, len(headers))
 	for i, h := range headers {
 		colWidths[i] = i18n.DisplayWidth(h)
 	}
 	for _, row := range rows {
 		for i, cell := range row {
-			if i < len(colWidths) {
-				w := i18n.DisplayWidth(cell)
-				if w > colWidths[i] {
-					colWidths[i] = w
-				}
+			if i >= len(colWidths) {
+				continue
+			}
+			if w := i18n.DisplayWidth(cell); w > colWidths[i] {
+				colWidths[i] = w
 			}
 		}
 	}
-	for i, h := range headers {
-		fmt.Print(i18n.PadRight(h, colWidths[i]))
-		if i < len(headers)-1 {
+	return colWidths
+}
+
+// printTableRow prints one padded table row.
+func printTableRow(cells []string, colWidths []int, isHeader bool) {
+	for i, cell := range cells {
+		if i < len(colWidths) {
+			fmt.Print(i18n.PadRight(cell, colWidths[i]))
+		}
+		if i < len(cells)-1 {
 			fmt.Print("  ")
 		}
 	}
+	_ = isHeader
 	fmt.Println()
+}
+
+func printTable(headers []string, rows [][]string) {
+	colWidths := computeColumnWidths(headers, rows)
+	printTableRow(headers, colWidths, true)
 	for _, row := range rows {
-		for i, cell := range row {
-			if i < len(colWidths) {
-				fmt.Print(i18n.PadRight(cell, colWidths[i]))
-			}
-			if i < len(row)-1 {
-				fmt.Print("  ")
-			}
-		}
-		fmt.Println()
+		printTableRow(row, colWidths, false)
 	}
 }
 
 func formatTunnelExpiration(tunnelExpiration int64) string {
-	hours := float64(tunnelExpiration)
-	if hours >= 24 {
-		return formatRemaining(hours/24, i18n.T(i18n.Msg.Common.Days))
-	}
-	return formatRemaining(hours, i18n.T(i18n.Msg.Common.Hours))
+	return formatDuration(float64(tunnelExpiration))
 }
 
 func formatTunnelRemaining(expireAt int64) string {
@@ -71,17 +86,26 @@ func formatTunnelRemaining(expireAt int64) string {
 	if remaining <= 0 {
 		return i18n.T(i18n.Msg.Common.Expired)
 	}
-	hours := float64(remaining) / 3600
-	if hours >= 24 {
-		days := hours / 24
-		return formatRemaining(days, i18n.T(i18n.Msg.Common.Days))
-	}
-	return formatRemaining(hours, i18n.T(i18n.Msg.Common.Hours))
+	return formatDuration(float64(remaining) / time.Hour.Seconds())
 }
 
-func formatRemaining(v float64, unit string) string {
-	rounded := math.Ceil(v*10) / 10
+// formatDuration renders an hour count in days or hours, rounding up to 0.1 hour
+// first so a 24-hour tunnel shows as 1 day from both create and show/list.
+func formatDuration(hours float64) string {
+	rounded := math.Ceil(hours*durationPrecision) / durationPrecision
+	if rounded >= hoursPerDay {
+		return formatRemaining(rounded/hoursPerDay, i18n.T(i18n.Msg.Common.Day), i18n.T(i18n.Msg.Common.Days))
+	}
+	return formatRemaining(rounded, i18n.T(i18n.Msg.Common.Hour), i18n.T(i18n.Msg.Common.Hours))
+}
 
+func formatRemaining(v float64, singular, plural string) string {
+	rounded := math.Ceil(v*durationPrecision) / durationPrecision
+
+	unit := plural
+	if rounded == 1 {
+		unit = singular
+	}
 	return strconv.FormatFloat(rounded, 'f', -1, 64) + " " + unit
 }
 
@@ -96,7 +120,7 @@ func formatBytes(b int64) string {
 		i++
 	}
 
-	f = math.Round(f*10) / 10
+	f = math.Round(f*durationPrecision) / durationPrecision
 	return strconv.FormatFloat(f, 'f', -1, 64) + " " + byteUnits[i]
 }
 
@@ -104,5 +128,5 @@ func formatTime(ts int64) string {
 	if ts == 0 {
 		return "-"
 	}
-	return time.Unix(ts, 0).Format("2006-01-02 15:04:05")
+	return time.Unix(ts, 0).Format(time.DateTime)
 }

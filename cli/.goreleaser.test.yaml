@@ -12,7 +12,7 @@
 #     → manual trigger (release version): build + publish GitHub Release
 #
 # Differences from prod:
-#   - only the 4 ldflags-injected test addresses differ
+#   - only the 5 ldflags-injected test addresses differ
 #   - release / before.hooks are identical (release versions need baked scripts)
 #
 # Note: after.hooks is a GoReleaser Pro feature, unsupported in the OSS build.
@@ -46,6 +46,7 @@ builds:
       - -X huawei.com/devbridge/cmd.version={{ .Version }}
       - -X huawei.com/devbridge/internal/auth.LoginURL=https://devstation.ulanqab.huawei.com
       - -X huawei.com/devbridge/internal/config.DefaultServerDomain=https://100.85.118.163:8443
+      - -X huawei.com/devbridge/internal/config.NSServerDomain=https://100.85.118.163:8443
       - -X huawei.com/devbridge/internal/config.ServerAddr=100.85.117.75:443
       - -X huawei.com/devbridge/internal/config.ServerHost=devbridge-s2.hwtunnel.com
     flags:

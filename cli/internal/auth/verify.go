@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package auth
 
 import (
@@ -15,28 +19,33 @@ import (
 )
 
 const (
-	// authCheckPath points at the dedicated API-key validation endpoint on the
-	// v1 backend. /v1/api-keys/check is implemented by mgmt-service and shared
-	// with relay-gateway and bridge-service; it validates the X-API-Key header
-	// and returns 200 when the key is valid and 401 when it is not.
+	// authCheckPath is the API-key validation endpoint (/v1/api-keys/check).
 	authCheckPath = config.RelayControllerPath + "/api-keys/check"
 	headerXAPIKey = "X-API-Key"
+)
+
+const (
+	verifyTimeout    = 10 * time.Second // verify request timeout
+	maxResponseBytes = 4096             // verify response body limit
+	maskedPrefix     = 4                // key chars kept at the front
+	maskedSuffix     = 4                // key chars kept at the tail
 )
 
 // errAPIKeyInvalid indicates the API Key is invalid (401).
 var errAPIKeyInvalid = errors.New(i18n.T(i18n.Msg.Auth.APIKeyInvalid))
 
 var verifyClient = &http.Client{
-	Timeout: 10 * time.Second,
+	Timeout: verifyTimeout,
 }
 
-// VerifyAPIKey validates the API Key; a 200 response means it is valid.
+// VerifyAPIKey validates the API Key on the NS endpoint; a 200 or 204 response
+// means it is valid.
 func VerifyAPIKey(apiKey string) error {
 	if apiKey == "" {
 		return errAPIKeyInvalid
 	}
 
-	url := strings.TrimRight(config.DefaultServerDomain, "/") + authCheckPath
+	url := strings.TrimRight(config.ResolveAuthCheckDomain(), "/") + authCheckPath
 	req, err := http.NewRequest(http.MethodPost, url, nil)
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.VerifyRequestFailed), err)
@@ -50,8 +59,12 @@ func VerifyAPIKey(apiKey string) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.VerifyAPIKeyFailed), err)
 	}
-	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			slog.Debug("verify response body close failed", "err", err)
+		}
+	}()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
 		return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Auth.VerifyResponseRead), err)
 	}
@@ -69,10 +82,12 @@ func VerifyAPIKey(apiKey string) error {
 }
 
 func maskAPIKey(key string) string {
-	if len(key) <= 8 {
+	if len(key) <= maskedPrefix+maskedSuffix {
 		return strings.Repeat("*", len(key))
 	}
-	return key[:4] + strings.Repeat("*", len(key)-8) + key[len(key)-4:]
+	return key[:maskedPrefix] +
+		strings.Repeat("*", len(key)-maskedPrefix-maskedSuffix) +
+		key[len(key)-maskedSuffix:]
 }
 
 func logVerifyRequest(req *http.Request, apiKey string) {

@@ -1,0 +1,274 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
+package cmd
+
+import (
+	"bufio"
+	"bytes"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+
+	"huawei.com/devbridge/internal/i18n"
+)
+
+// newDeleteTunnelTestServer records DELETE tunnel IDs and answers with the given statuses (default 200).
+func newDeleteTunnelTestServer(t *testing.T, statuses ...int) (*httptest.Server, *[]string) {
+	t.Helper()
+	var tunnelIDs []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("/v1/tunnels/", func(w http.ResponseWriter, r *http.Request) {
+		tunnelIDs = append(tunnelIDs, strings.TrimPrefix(r.URL.Path, "/v1/tunnels/"))
+		if r.Method != http.MethodDelete {
+			t.Errorf("unexpected method %q, want DELETE", r.Method)
+		}
+		status := http.StatusOK
+		if len(statuses) > 0 {
+			status = statuses[len(tunnelIDs)-1]
+		}
+		w.WriteHeader(status)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	return srv, &tunnelIDs
+}
+
+// runTunnelDelete runs deleteCmd.RunE with controlled flags, TTY and answer, returning captured output.
+func runTunnelDelete(t *testing.T, args []string, flagArgs []string, tty bool, answer string) (string, error) {
+	t.Helper()
+
+	if f := deleteCmd.Flags().Lookup("yes"); f != nil {
+		if err := deleteCmd.Flags().Set("yes", "false"); err != nil {
+			t.Fatalf("reset --yes flag: %v", err)
+		}
+	}
+	if len(flagArgs) > 0 {
+		if err := deleteCmd.Flags().Parse(flagArgs); err != nil {
+			t.Fatalf("parse flags %v: %v", flagArgs, err)
+		}
+	}
+	t.Cleanup(func() {
+		if f := deleteCmd.Flags().Lookup("yes"); f != nil {
+			_ = deleteCmd.Flags().Set("yes", "false")
+		}
+	})
+
+	oldIsTTY := confirmIsTTY
+	confirmIsTTY = func(f *os.File) bool { return tty }
+	t.Cleanup(func() { confirmIsTTY = oldIsTTY })
+
+	oldReader := confirmReader
+	confirmReader = nil
+	if answer != "" {
+		confirmReader = bufio.NewReader(strings.NewReader(answer))
+	}
+	t.Cleanup(func() { confirmReader = oldReader })
+
+	var out bytes.Buffer
+	oldStdout := os.Stdout
+	oldStderr := os.Stderr
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("stdout pipe: %v", err)
+	}
+	os.Stdout = w
+	os.Stderr = w
+
+	runErr := func() error {
+		defer func() {
+			os.Stdout = oldStdout
+			os.Stderr = oldStderr
+			if err := w.Close(); err != nil {
+				t.Logf("pipe write end close failed: %v", err)
+			}
+		}()
+		return deleteCmd.RunE(deleteCmd, args)
+	}()
+	if _, err := out.ReadFrom(r); err != nil {
+		t.Logf("captured stdout read failed: %v", err)
+	}
+	if err := r.Close(); err != nil {
+		t.Logf("pipe read end close failed: %v", err)
+	}
+	return out.String(), runErr
+}
+
+func TestTunnelDeleteInteractiveDenyAborts(t *testing.T) {
+	testHome(t)
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	out, err := runTunnelDelete(t, []string{"abcd2345"}, nil, true, "n\n")
+	if err == nil {
+		t.Fatal("delete after 'n' returned nil error, want abort")
+	}
+	if !strings.Contains(err.Error(), i18n.T(i18n.Msg.Common.DeleteAborted)) {
+		t.Errorf("error = %q, want abort message", err)
+	}
+	if got := len(*calls); got != 0 {
+		t.Fatalf("DELETE called %d times after abort, want 0", got)
+	}
+	if !strings.Contains(out, "abcd2345") {
+		t.Errorf("prompt does not name the tunnel ID: %q", out)
+	}
+}
+
+func TestTunnelDeleteInteractiveEmptyAnswerAborts(t *testing.T) {
+	testHome(t)
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	_, err := runTunnelDelete(t, []string{"abcd2345"}, nil, true, "\n")
+	if err == nil {
+		t.Fatal("delete after empty line returned nil error, want abort")
+	}
+	if got := len(*calls); got != 0 {
+		t.Fatalf("DELETE called %d times after empty answer, want 0", got)
+	}
+}
+
+func TestTunnelDeleteInteractiveYesProceeds(t *testing.T) {
+	testHome(t)
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	out, err := runTunnelDelete(t, []string{"abcd2345"}, nil, true, "y\n")
+	if err != nil {
+		t.Fatalf("delete after 'y': %v", err)
+	}
+	if got := len(*calls); got != 1 || (*calls)[0] != "abcd2345" {
+		t.Fatalf("DELETE calls = %v, want [abcd2345]", *calls)
+	}
+	if !strings.Contains(out, i18n.T(i18n.Msg.Tunnel.TunnelDeleted)) {
+		t.Errorf("stdout missing success message: %q", out)
+	}
+}
+
+func TestTunnelDeleteNonInteractiveWithoutYesFails(t *testing.T) {
+	testHome(t)
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	_, err := runTunnelDelete(t, []string{"abcd2345"}, nil, false, "")
+	if err == nil {
+		t.Fatal("non-interactive delete without --yes returned nil error")
+	}
+	if !strings.Contains(err.Error(), "--yes") {
+		t.Errorf("error = %q, want hint mentioning --yes", err)
+	}
+	if got := len(*calls); got != 0 {
+		t.Fatalf("DELETE called %d times without --yes, want 0", got)
+	}
+}
+
+func TestTunnelDeleteYesFlagDeletesTunnel(t *testing.T) {
+	testHome(t)
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	_, err := runTunnelDelete(t, []string{"abcd2345"}, []string{"--yes"}, false, "")
+	if err != nil {
+		t.Fatalf("delete --yes: %v", err)
+	}
+	if got := len(*calls); got != 1 || (*calls)[0] != "abcd2345" {
+		t.Fatalf("DELETE calls = %v, want [abcd2345]", *calls)
+	}
+}
+
+func TestTunnelDeleteShortYesFlagRegisteredAndDeletes(t *testing.T) {
+	flag := deleteCmd.Flags().Lookup("yes")
+	if flag == nil {
+		t.Fatal("delete command has no --yes flag")
+	}
+	if flag.Shorthand != "y" {
+		t.Errorf("--yes shorthand = %q, want \"y\"", flag.Shorthand)
+	}
+
+	testHome(t)
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	_, err := runTunnelDelete(t, []string{"abcd2345"}, []string{"-y"}, false, "")
+	if err != nil {
+		t.Fatalf("delete -y: %v", err)
+	}
+	if got := len(*calls); got != 1 || (*calls)[0] != "abcd2345" {
+		t.Fatalf("DELETE calls = %v, want [abcd2345]", *calls)
+	}
+}
+
+func TestTunnelDeleteDefaultTunnelConfirmShowsIDAndDenyKeepsDefault(t *testing.T) {
+	testHome(t)
+	storeDefaultTunnel(t, "abcd2345")
+
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	out, err := runTunnelDelete(t, nil, nil, true, "n\n")
+	if err == nil {
+		t.Fatal("denied default-tunnel delete returned nil error")
+	}
+	if got := len(*calls); got != 0 {
+		t.Fatalf("DELETE called %d times after abort, want 0", got)
+	}
+	if !strings.Contains(out, "abcd2345") {
+		t.Errorf("prompt does not name the resolved default tunnel ID: %q", out)
+	}
+	if id := loadDefaultTunnelOpt(t); id != "abcd2345" {
+		t.Errorf("default tunnel = %q after abort, want abcd2345", id)
+	}
+}
+
+func TestTunnelDeleteDefaultTunnelWithYesClearsDefault(t *testing.T) {
+	testHome(t)
+	storeDefaultTunnel(t, "abcd2345")
+
+	srv, calls := newDeleteTunnelTestServer(t)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	out, err := runTunnelDelete(t, nil, []string{"--yes"}, false, "")
+	if err != nil {
+		t.Fatalf("delete default tunnel --yes: %v", err)
+	}
+	if got := len(*calls); got != 1 || (*calls)[0] != "abcd2345" {
+		t.Fatalf("DELETE calls = %v, want [abcd2345]", *calls)
+	}
+	if id := loadDefaultTunnelOpt(t); id != "" {
+		t.Error("default tunnel still set after successful delete")
+	}
+	if !strings.Contains(out, i18n.T(i18n.Msg.Tunnel.DefaultTunnelCleared)) {
+		t.Errorf("stdout missing cleared hint: %q", out)
+	}
+}
+
+func TestTunnelDeleteFailureKeepsDefaultTunnel(t *testing.T) {
+	testHome(t)
+	storeDefaultTunnel(t, "abcd2345")
+
+	srv, calls := newDeleteTunnelTestServer(t, http.StatusForbidden)
+	redirectConfigServer(t, srv)
+	stubSDKClient(t)
+
+	_, err := runTunnelDelete(t, nil, []string{"--yes"}, false, "")
+	if err == nil {
+		t.Fatal("delete failure returned nil error")
+	}
+	if got := len(*calls); got != 1 {
+		t.Fatalf("DELETE called %d times, want 1", got)
+	}
+	if id := loadDefaultTunnelOpt(t); id != "abcd2345" {
+		t.Errorf("default tunnel = %q after failed delete, want abcd2345", id)
+	}
+}

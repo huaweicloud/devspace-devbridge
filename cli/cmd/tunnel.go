@@ -1,3 +1,7 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
@@ -7,14 +11,11 @@ import (
 	"strconv"
 
 	devbridge "github.com/huaweicloud/devspace-devbridge/go-sdk"
+	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/config"
 	"huawei.com/devbridge/internal/i18n"
-
-	"github.com/spf13/cobra"
 )
-
-// TunnelNotFoundCode is the "tunnel not found" error code agreed with the server.
-const TunnelNotFoundCode = "10002"
 
 var (
 	tunnelDescription string
@@ -79,7 +80,7 @@ var createCmd = &cobra.Command{
 			}
 			return fmt.Errorf("%s: %w", i18n.T(i18n.Msg.Tunnel.CreateFailed), err)
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.ID},
 			{i18n.T(i18n.Msg.Tunnel.Name), result.Name},
 			{i18n.T(i18n.Msg.Tunnel.Description), result.Description},
@@ -107,11 +108,16 @@ var showCmd = &cobra.Command{
 		if result.Status != nil {
 			status = *result.Status
 		}
-		printKV([][2]string{
+		hostOnline := i18n.T(i18n.Msg.Tunnel.StatusOffline)
+		if result.Status.HostOnline() {
+			hostOnline = i18n.T(i18n.Msg.Tunnel.StatusOnline)
+		}
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.ID},
 			{i18n.T(i18n.Msg.Tunnel.Name), result.Name},
 			{i18n.T(i18n.Msg.Tunnel.TunnelExpiration), formatTunnelRemaining(int64(result.TunnelExpiration))},
 			{i18n.T(i18n.Msg.Tunnel.Description), result.Description},
+			{i18n.T(i18n.Msg.Tunnel.HostOnlineStatus), hostOnline},
 			{i18n.T(i18n.Msg.Tunnel.ClientConnectionCount), fmt.Sprintf("%d", status.ClientConnectionCount)},
 			{i18n.T(i18n.Msg.Tunnel.HostConnectionCount), fmt.Sprintf("%d", status.HostConnectionCount)},
 			{i18n.T(i18n.Msg.Tunnel.TotalUploadBytes), formatBytes(status.TotalUploadBytes)},
@@ -166,6 +172,9 @@ var deleteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if err := confirmOrAbort(cmd, "yes", fmt.Sprintf(i18n.T(i18n.Msg.Tunnel.ConfirmDelete), tunnelID)); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeleteTunnel(context.Background(), tunnelID); err != nil {
 			return err
@@ -184,10 +193,17 @@ var deleteAllCmd = &cobra.Command{
 	Short: i18n.T(i18n.Msg.Tunnel.DeleteAllShort),
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
+		if err := confirmOrAbort(cmd, "yes", i18n.T(i18n.Msg.Tunnel.ConfirmDeleteAll)); err != nil {
+			return err
+		}
 		client := newSDKClient()
 		if err := client.DeleteAllTunnels(context.Background()); err != nil {
 			return err
 		}
+		if err := config.DeleteDefaultTunnel(); err != nil {
+			return err
+		}
+		fmt.Println(i18n.T(i18n.Msg.Tunnel.DefaultTunnelCleared))
 		fmt.Println(i18n.T(i18n.Msg.Tunnel.TunnelDeletedAll))
 		return nil
 	}),
@@ -207,7 +223,7 @@ var tokenCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		printKV([][2]string{
+		printKV(kvPair{
 			{i18n.T(i18n.Msg.Tunnel.TunnelID), result.TunnelID},
 			{i18n.T(i18n.Msg.Tunnel.Scope), result.Scope},
 			{i18n.T(i18n.Msg.Tunnel.Token), result.Token},
@@ -215,6 +231,9 @@ var tokenCmd = &cobra.Command{
 		return nil
 	}),
 }
+
+// TunnelNotFoundCode is the "tunnel not found" error code agreed with the server.
+const TunnelNotFoundCode = "10002"
 
 var setCmd = &cobra.Command{
 	Use:   "set [tunnel-id]",
@@ -264,6 +283,9 @@ func init() {
 
 	tokenCmd.Flags().StringVarP(&tunnelScope, "scope", "s", "", i18n.T(i18n.Msg.Tunnel.FlagScope))
 	_ = tokenCmd.MarkFlagRequired("scope")
+
+	deleteCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Common.FlagYes))
+	deleteAllCmd.Flags().BoolP("yes", "y", false, i18n.T(i18n.Msg.Common.FlagYes))
 
 	RootCmd.AddCommand(listCmd, createCmd, showCmd, updateCmd, deleteCmd, deleteAllCmd, tokenCmd, setCmd, unsetCmd)
 }

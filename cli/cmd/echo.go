@@ -1,19 +1,31 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
+ */
+
 package cmd
 
 import (
 	"context"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os/signal"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"huawei.com/devbridge/internal/i18n"
 	"huawei.com/devbridge/internal/netutil"
+)
 
-	"github.com/spf13/cobra"
+const (
+	echoPingTimeout       = 10 * time.Second
+	defaultPingIntervalMS = 1000
 )
 
 var (
@@ -21,7 +33,51 @@ var (
 	echoInterface string
 )
 
-var pingInterval int
+var (
+	pingInterval int
+)
+
+func validatePingURI(rawURI string) error {
+	u, err := url.Parse(rawURI)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return fmt.Errorf(i18n.T(i18n.Msg.Echo.InvalidPingURI), rawURI)
+	}
+	return nil
+}
+
+// runPingLoop probes uri until ctx is canceled or a transport failure occurs;
+// business-level HTTP errors (nil Err) keep the loop running.
+func runPingLoop(ctx context.Context, uri string, probe func(context.Context, string) *netutil.PingResult, interval time.Duration, out io.Writer) error {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		default:
+		}
+
+		result := probe(ctx, uri)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if result.Err != nil {
+			// Fail fast: print the error line and exit with code 1.
+			_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultErr),
+				result.StatusText, result.Latency.Milliseconds(), result.Err)
+			return result.Err
+		}
+		_, _ = fmt.Fprintf(out, i18n.T(i18n.Msg.Echo.PingResultOK),
+			result.StatusText, result.Latency.Milliseconds())
+
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+		}
+	}
+}
 
 var echoCmd = &cobra.Command{
 	Use:   "echo",
@@ -29,7 +85,7 @@ var echoCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 
-		if cmd.Flags().Changed("port") && (echoPort < 1 || echoPort > 65535) {
+		if cmd.Flags().Changed("port") && !isValidPort(echoPort) {
 			return fmt.Errorf(i18n.T(i18n.Msg.Echo.InvalidPortNumber), echoPort)
 		}
 		listenAddr := fmt.Sprintf("%s:%d", echoInterface, echoPort)
@@ -43,6 +99,9 @@ var pingCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
 		uri := args[0]
+		if err := validatePingURI(uri); err != nil {
+			return err
+		}
 		if pingInterval <= 0 {
 			return fmt.Errorf(i18n.T(i18n.Msg.Echo.IntervalMustBePositive), pingInterval)
 		}
@@ -51,35 +110,11 @@ var pingCmd = &cobra.Command{
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 		defer stop()
 
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
-
-		for {
-			select {
-			case <-ctx.Done():
-				return nil
-			default:
-				result := netutil.PingURI(ctx, uri, 10*time.Second)
-				if ctx.Err() != nil {
-					return nil
-				}
-				statusText := result.StatusText
-				if result.Err != nil {
-					fmt.Printf(i18n.T(i18n.Msg.Echo.PingResultErr),
-						statusText,
-						result.Latency.Milliseconds(), result.Err)
-					return nil
-				}
-				fmt.Printf(i18n.T(i18n.Msg.Echo.PingResultOK),
-					statusText,
-					result.Latency.Milliseconds())
-			}
-			select {
-			case <-ctx.Done():
-				return nil
-			case <-ticker.C:
-			}
+		probe := func(ctx context.Context, uri string) *netutil.PingResult {
+			return netutil.PingURI(ctx, uri, echoPingTimeout)
 		}
+		err := runPingLoop(ctx, uri, probe, interval, cmd.OutOrStdout())
+		return err
 	}),
 }
 
@@ -97,18 +132,20 @@ func runHTTPEcho(addr string) error {
 
 func handleHTTPEcho(w http.ResponseWriter, r *http.Request) {
 	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.Method), r.Method))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.URL), r.URL.String()))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.Host), r.Host))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.RemoteAddr), r.RemoteAddr))
-	sb.WriteString(fmt.Sprintf("%s: %s\n", i18n.T(i18n.Msg.Echo.Proto), r.Proto))
-	sb.WriteString(fmt.Sprintf("%s:\n", i18n.T(i18n.Msg.Echo.Headers)))
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.Method), r.Method)
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.URL), r.URL.String())
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.Host), r.Host)
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.RemoteAddr), r.RemoteAddr)
+	fmt.Fprintf(&sb, "%s: %s\n", i18n.T(i18n.Msg.Echo.Proto), r.Proto)
+	fmt.Fprintf(&sb, "%s:\n", i18n.T(i18n.Msg.Echo.Headers))
 	for k, v := range r.Header {
-		sb.WriteString(fmt.Sprintf("  %s: %v\n", k, v))
+		fmt.Fprintf(&sb, "  %s: %v\n", k, v)
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(sb.String()))
+	if _, err := w.Write([]byte(sb.String())); err != nil {
+		slog.Debug("echo response write failed", "err", err)
+	}
 }
 
 func init() {
@@ -116,6 +153,7 @@ func init() {
 	echoCmd.Flags().StringVarP(&echoInterface, "interface", "i", "127.0.0.1", i18n.T(i18n.Msg.Common.FlagInterface))
 	RootCmd.AddCommand(echoCmd)
 
-	pingCmd.Flags().IntVarP(&pingInterval, "interval", "i", 1000, i18n.T(i18n.Msg.Common.FlagPingInterval))
+	pingCmd.Flags().IntVarP(&pingInterval, "interval", "i",
+		defaultPingIntervalMS, i18n.T(i18n.Msg.Common.FlagPingInterval))
 	RootCmd.AddCommand(pingCmd)
 }

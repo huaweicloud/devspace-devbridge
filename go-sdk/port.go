@@ -16,7 +16,9 @@ const (
 )
 
 // CreatePort creates a port on a tunnel.
-func (d *Devbridge) CreatePort(ctx context.Context, tunnelID string, port int, protocol string, allowAnonymous *bool) error {
+func (d *Devbridge) CreatePort(
+	ctx context.Context, tunnelID string, port int, protocol string, allowAnonymous *bool,
+) error {
 	if err := validateTunnelID(tunnelID); err != nil {
 		return err
 	}

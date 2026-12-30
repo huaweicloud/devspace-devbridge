@@ -29,6 +29,14 @@ devbridge host <tunnelId>
 
 Host 会自动申请新的 Host 令牌，加载隧道中的全部端口配置，连接中继服务并开始转发。命令在前台持续运行，按 `Ctrl+C` 停止。
 
+托管已有隧道时，可以用 `-p` 指定端口列表：
+
+```bash
+devbridge host <tunnelId> -p 8080 -p 3000
+```
+
+列表中的端口会替换隧道已有的端口配置：缺失的端口按 `auto` 协议、禁止匿名访问创建，不在列表中的端口会从隧道移除。随后 Host 以静态端口模式转发这些端口。修改端口配置后，需要用新的端口列表重启 Host。详见[端口变更的生效机制](./ports.md#端口变更的生效机制)。
+
 ## 创建并立即托管
 
 没有可复用隧道时，可以让 Host 创建一条临时使用的隧道：
@@ -61,6 +69,16 @@ devbridge host <tunnelId> --api-key <key>
 ```
 
 此模式仍会通过 API 查询隧道端口配置，但跳过 TunnelToken 签发步骤。
+
+## 端口刷新与 Host 在线状态
+
+未显式指定端口时，Host 会通过 API 刷新隧道的端口列表（最多每秒一次）。因此用 `devbridge port create` 新增的端口（以及用 `devbridge port delete` 移除的端口）无需重启即可应用到运行中的 Host。静态端口模式仍需重启，详见[端口变更的生效机制](./ports.md#端口变更的生效机制)。
+
+`devbridge show <tunnelId>` 会输出 **Host 在线状态** 字段：`在线` 表示当前至少有一个 Host 连接该隧道并转发流量；`离线` 表示该隧道当前没有 Host 在服务。
+
+::: tip
+`devbridge limits` 是账户级配额视图，不包含按隧道的 Host 状态；查询隧道级状态请使用 `devbridge show <tunnelId>`。
+:::
 
 ## 访问隧道地址
 

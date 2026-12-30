@@ -2,10 +2,8 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2026-2027. All rights reserved.
  */
 
-// Package i18n provides minimal bilingual (zh/en) message support for the
-// SDK's user-facing terminal output. It mirrors the CLI's i18n package and
-// reads the same DEVBRIDGE_LANG environment variable, so the CLI and the SDK
-// always render in the same language.
+// Package i18n provides bilingual (zh/en) messages for the SDK's terminal output.
+// It reads the same DEVBRIDGE_LANG variable as the CLI.
 package i18n
 
 import (

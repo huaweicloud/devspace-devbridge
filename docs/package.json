@@ -19,7 +19,7 @@
     "vitepress": "1.6.4"
   },
   "overrides": {
-    "vite": "6.4.5",
+    "vite": "6.4.6",
     "re2js": "2.8.7",
     "smol-toml": "1.9.0",
     "katex": "0.19.0",

@@ -2,9 +2,9 @@
 
 ## Overview
 
-DevBridge CLI is a command-line tool for creating and managing development tunnels on Huawei Cloud. It allows developers to securely expose local services to remote devices without opening public inbound ports. **Target version: v0.2.x.**
+DevBridge CLI is a command-line tool for creating and managing development tunnels on Huawei Cloud. It allows developers to securely expose local services to remote devices without opening public inbound ports. **Target version: v0.2.x+ (latest release recommended).**
 
-> **Important (2026-09-20)**: DevBridge tunnel domain switched from `*.cn-north-4-bridge.myhuaweicloud.com` to the new cluster domain (`*.devbridge-s2.hwtunnel.com`). Old clients (v0.1.x) can no longer connect. Always install/upgrade to the latest v0.2.x.
+> **Important (2026-09-20)**: DevBridge tunnel domain switched from `*.cn-north-4-bridge.myhuaweicloud.com` to the new cluster domain (`*.devbridge-s2.hwtunnel.com`). Old clients (v0.1.x) can no longer connect. Always install/upgrade to the latest v0.2.x+ release.
 
 ## System Requirements
 
@@ -51,7 +51,7 @@ curl -fsSL https://gitcode.com/CloudDeveloperDepartment/devbrige/releases/downlo
 Specify a version explicitly:
 
 ```bash
-curl -fsSL https://gitcode.com/CloudDeveloperDepartment/devbrige/releases/download/latest/install.sh -o /tmp/devbridge_install.sh\nbash /tmp/devbridge_install.sh -s -v 0.2.2-release
+curl -fsSL https://gitcode.com/CloudDeveloperDepartment/devbrige/releases/download/latest/install.sh -o /tmp/devbridge_install.sh\nbash /tmp/devbridge_install.sh -s -v 1.0.0-release
 ```
 
 ### Windows (PowerShell)
@@ -115,7 +115,7 @@ devbridge --help
 
 ```bash
 $ devbridge version
-0.2.2-release
+1.0.0-release
 ```
 
 **❌ Installation failure (command not found):**
@@ -159,15 +159,7 @@ The script detects existing installations; in silent mode it compares SHA256 has
 
 ## Uninstall
 
-Remove DevBridge CLI:
-
-```bash
-# Delete the binary
-rm -f ~/.huawei/bin/devbridge
-
-# Delete configuration (optional — also removes auth credentials)
-rm -rf ~/.huawei/devbridge
-```
+Remove the DevBridge CLI by deleting the installed binary from `~/.huawei/bin/devbridge` with your normal file-management workflow (after backing up anything you need). Optionally remove the configuration directory `~/.huawei/devbridge`; it also holds saved auth credentials, so a normal `devbridge auth logout` is the safer first step. Confirm the exact paths before removing anything.
 
 ## Troubleshooting
 
@@ -175,7 +167,7 @@ rm -rf ~/.huawei/devbridge
 
 If `devbridge` is not found after installation:
 
-1. Check if the binary exists: `ls -la ~/.huawei/bin/devbridge`
+1. Check if the binary exists: `ls -l "$HOME/.huawei/bin/devbridge"`
 2. Check PATH: `echo $PATH | tr ':' '\n' | grep huawei`
 3. Manually add to PATH (see PATH Configuration above).
 4. Restart the terminal or run `source ~/.bashrc`.
