@@ -44,7 +44,7 @@ builds:
     ldflags:
       - -s -w
       - -X huawei.com/devbridge/cmd.version={{ .Version }}
-      - -X huawei.com/devbridge/internal/auth.LoginURL=https://devstation.ulanqab.huawei.com
+      - -X huawei.com/devbridge/internal/auth.LoginURL=https://developer.huaweicloud.com
       - -X huawei.com/devbridge/internal/config.DefaultServerDomain=https://100.85.118.163:8443
       - -X huawei.com/devbridge/internal/config.NSServerDomain=https://100.85.118.163:8443
       - -X huawei.com/devbridge/internal/config.ServerAddr=100.85.117.75:443

@@ -2,7 +2,7 @@
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 SERVER_DOMAIN ?= http://relay-dev-local.tailb4159e.ts.net:8443
 NS_SERVER_DOMAIN ?= $(SERVER_DOMAIN)
-LOGIN_URL ?= https://devstation.ulanqab.huawei.com
+LOGIN_URL ?= https://developer.huaweicloud.com
 GATEWAY_ADDR ?= gateway.devbridge-s2.hwtunnel.com
 CLUSTER_DOMAIN ?= devbridge-s2.hwtunnel.com
 
@@ -23,18 +23,18 @@ build:
 
 build-dev: VERSION := dev
 build-dev: SERVER_DOMAIN := http://relay-dev-local.tailb4159e.ts.net:8443
-build-dev: LOGIN_URL := https://devstation.ulanqab.huawei.com
+build-dev: LOGIN_URL := https://developer.huaweicloud.com
 build-dev: build
 
 build-test: VERSION := test
 build-test: SERVER_DOMAIN := http://relay-dev-local.tailb4159e.ts.net:8443
-build-test: LOGIN_URL := https://devstation.ulanqab.huawei.com
+build-test: LOGIN_URL := https://developer.huaweicloud.com
 build-test: build
 
 build-prod: VERSION := prod
 build-prod: SERVER_DOMAIN := https://bridge.developer.myhuaweicloud.com
 build-prod: NS_SERVER_DOMAIN := https://ns.developer.myhuaweicloud.com
-build-prod: LOGIN_URL := https://devstation.connect.huaweicloud.com
+build-prod: LOGIN_URL := https://developer.huaweicloud.com
 build-prod: GATEWAY_ADDR := gateway.devbridge-s2.hwtunnel.com:443
 build-prod: build
 

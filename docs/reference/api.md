@@ -22,7 +22,7 @@ Paths in this document include the `/v1` version prefix. Every request carries t
 X-API-Key: devbridge_<API key content>
 ```
 
-Create a DevBridge key on the [API key management page](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey)
+Create a DevBridge key on the [API key management page](https://developer.huaweicloud.com/devbridge?tab=apikey)
 and put the full value into `X-API-Key`.
 
 ```bash

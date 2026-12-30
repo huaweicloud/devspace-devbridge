@@ -93,9 +93,9 @@ source <skill_directory>/scripts/devbridge_cmd.sh
 db_init
 ```
 
-> **v0.2.x+ 只支持 API Key**：`--access-key / --secret-key / --security-token`（AK/SK）参数已移除，不要用 AK/SK 尝试登录（旧版 skill 的用法在 v0.2.x 无效）。API Key 在 DevBridge 管理页创建：`https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`。
+> **v0.2.x+ 只支持 API Key**：`--access-key / --secret-key / --security-token`（AK/SK）参数已移除，不要用 AK/SK 尝试登录（旧版 skill 的用法在 v0.2.x 无效）。API Key 在 DevBridge 管理页创建：`https://developer.huaweicloud.com/devbridge?tab=apikey`。
 
-For automation environments, use an **API Key** (see [references/iam-policies.md](references/iam-policies.md)). API Keys are created at the DevBridge management page: `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
+For automation environments, use an **API Key** (see [references/iam-policies.md](references/iam-policies.md)). API Keys are created at the DevBridge management page: `https://developer.huaweicloud.com/devbridge?tab=apikey`.
 
 > **无浏览器环境（容器、SSH、CI Runner）：** 使用 API Key 登录。`devbridge auth login` 在检测到没有图形会话时会跳过浏览器等待，并提示改用 `HW_API_KEY` 或 stdin 传入密钥；登录回调超时也会给出同样的引导。
 

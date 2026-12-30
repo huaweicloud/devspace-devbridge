@@ -22,7 +22,7 @@ https://ns.developer.myhuaweicloud.com        # /v1/api-keys/check
 X-API-Key: devbridge_<API Key 内容>
 ```
 
-在 [API Key 管理页面](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey)
+在 [API Key 管理页面](https://developer.huaweicloud.com/devbridge?tab=apikey)
 创建 DevBridge Key，将完整值填入 `X-API-Key`。
 
 ```bash

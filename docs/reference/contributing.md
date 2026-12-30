@@ -362,7 +362,7 @@ CLI configuration priority: ldflags (build-time) > hardcoded defaults.
 | `HW_API_KEY`     | Both  | API key for REST API authentication           | Yes       |
 | `DEVBRIDGE_LANG` | CLI   | Override interface language (e.g. `zh`, `en`) | No        |
 
-Create a DevBridge key on the [API key management page](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey), then set the environment variable:
+Create a DevBridge key on the [API key management page](https://developer.huaweicloud.com/devbridge?tab=apikey), then set the environment variable:
 
 ```bash
 export HW_API_KEY="devbridge_your_api_key"
@@ -389,7 +389,7 @@ The production build (`build-prod`) injects these addresses:
 | ------------------ | -------------------------------------------- |
 | `SERVER_DOMAIN`    | `https://bridge.developer.myhuaweicloud.com` |
 | `NS_SERVER_DOMAIN` | `https://ns.developer.myhuaweicloud.com`     |
-| `LOGIN_URL`        | `https://devstation.connect.huaweicloud.com` |
+| `LOGIN_URL`        | `https://developer.huaweicloud.com`          |
 | `GATEWAY_ADDR`     | `gateway.devbridge-s2.hwtunnel.com:443`      |
 | `CLUSTER_DOMAIN`   | `devbridge-s2.hwtunnel.com`                  |
 

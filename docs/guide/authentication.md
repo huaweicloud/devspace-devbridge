@@ -44,7 +44,7 @@ through a protected environment variable or a secrets service instead.
 
 You can create and manage API keys on the DevBridge management page:
 
-> **API key management page**: <https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey>
+> **API key management page**: <https://developer.huaweicloud.com/devbridge?tab=apikey>
 
 After creating a new API key on that page, copy it and inject it through the `HW_API_KEY` environment variable.
 
@@ -66,7 +66,7 @@ devbridge auth login
 printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
-You can create an API key in advance on the [API key management page](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey), inject it as a protected environment variable in CI, and avoid interactive login entirely.
+You can create an API key in advance on the [API key management page](https://developer.huaweicloud.com/devbridge?tab=apikey), inject it as a protected environment variable in CI, and avoid interactive login entirely.
 
 ## Check login status
 

@@ -16,6 +16,7 @@ description: DevBridge 命令行工具与服务的变更日志。
 
 - `ping` 行为对齐 `devtunnel ping`：默认持续探测直到 `Ctrl+C` 中断，全部成功时退出码为 0；业务服务返回的 4xx/5xx 不视为连接失败，继续探测；出现网络层错误时立即退出并返回退出码 1。不再提供一次性探测模式，脚本与 CI 可依据退出码判定连通性（issue #86）。
 - 技能脚本 `db_ping` 适配新的 `ping` 行为，按退出码判断连通性；设置 `DB_PING_SECONDS=0` 可保持持续观测。
+- 浏览器登录跳转与 API Key 管理页面地址改为 `https://developer.huaweicloud.com/devbridge/redirect` 和 `https://developer.huaweicloud.com/devbridge?tab=apikey`。
 
 ### 改进
 
