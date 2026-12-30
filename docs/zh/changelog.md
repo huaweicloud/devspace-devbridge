@@ -38,6 +38,7 @@ description: DevBridge 命令行工具与服务的变更日志。
 - 修复 Go SDK：Host 首次连接后遇到 duplicate host 会被误判为致命错误、中止重连的问题。
 - 修复 Windows 终端检测：改用 `term/isatty`，修复确认提示与管道 stdin 的交互，并修正系统语言（LANGID）判断。
 - 修复 CLI：删除前确认提示改为输出到 stderr，不再污染命令的标准输出。
+- Linux 密钥环探测现在会先认证 D-Bus session 连接，并在发起请求前确认 `org.freedesktop.secrets` 已拥有或可激活；存在 session bus 但没有 Secret Service 的环境会回退到本地凭据文件，`auth logout` 可正常成功，不再崩溃。
 
 ## 2026-11-23
 

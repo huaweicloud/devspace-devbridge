@@ -38,6 +38,7 @@ description: Changes to the DevBridge CLI and related services.
 - Fixed Go SDK: a duplicate-host condition on the Host's first connection was wrongly treated as fatal and stopped reconnection.
 - Fixed Windows terminal detection to use `term/isatty`, fixing confirmation prompts and piped stdin, and correcting system language (LANGID) detection.
 - Fixed CLI: the delete confirmation prompt is now written to stderr so it no longer pollutes a command's standard output.
+- Linux keyring detection now authenticates its D-Bus session connection and verifies `org.freedesktop.secrets` ownership or activatability before issuing calls; environments with a session bus but no Secret Service fall back to the local credential file, so `auth logout` succeeds without crashing.
 
 ## 2026-11-23
 

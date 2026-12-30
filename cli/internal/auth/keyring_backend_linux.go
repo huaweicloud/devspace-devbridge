@@ -7,8 +7,10 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -21,6 +23,8 @@ const (
 
 	dbusErrorServiceUnknown = "org.freedesktop.DBus.Error.ServiceUnknown"
 	dbusErrorNameHasNoOwner = "org.freedesktop.DBus.Error.NameHasNoOwner"
+
+	keyringProbeTimeout = 2 * time.Second
 )
 
 var (
@@ -43,15 +47,15 @@ func secretServiceAvailable(hasOwner bool, activatable []string) bool {
 	return false
 }
 
-func keyringServicePresent(conn *dbus.Conn) bool {
+func keyringServicePresent(ctx context.Context, conn *dbus.Conn) bool {
 	obj := conn.Object(dbusServiceName, dbus.ObjectPath(dbusServicePath))
 	var hasOwner bool
-	_ = obj.Call("org.freedesktop.DBus.NameHasOwner", 0, secretServiceName).Store(&hasOwner)
+	_ = obj.CallWithContext(ctx, "org.freedesktop.DBus.NameHasOwner", 0, secretServiceName).Store(&hasOwner)
 	if hasOwner {
 		return true
 	}
 	var activatable []string
-	if err := obj.Call("org.freedesktop.DBus.ListActivatableNames", 0).Store(&activatable); err != nil {
+	if err := obj.CallWithContext(ctx, "org.freedesktop.DBus.ListActivatableNames", 0).Store(&activatable); err != nil {
 		return false
 	}
 	return secretServiceAvailable(false, activatable)
@@ -85,12 +89,22 @@ func isDbusServiceGone(name string) bool {
 // credential file.
 func keyringBackendUsable() bool {
 	keyringBusOnce.Do(func() {
-		conn, err := dbus.SessionBusPrivateNoAutoStartup()
+		ctx, cancel := context.WithTimeout(context.Background(), keyringProbeTimeout)
+		defer cancel()
+		// SessionBusPrivateNoAutoStartup returns an unauthenticated private
+		// connection; Auth and Hello are required before issuing bus calls.
+		conn, err := dbus.SessionBusPrivateNoAutoStartup(dbus.WithContext(ctx))
 		if err != nil {
 			return
 		}
 		defer func() { _ = conn.Close() }()
-		keyringBusOK = keyringServicePresent(conn)
+		if err := conn.Auth(nil); err != nil {
+			return
+		}
+		if err := conn.Hello(); err != nil {
+			return
+		}
+		keyringBusOK = keyringServicePresent(ctx, conn)
 	})
 	return keyringBusOK
 }
