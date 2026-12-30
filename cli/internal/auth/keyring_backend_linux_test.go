@@ -8,13 +8,81 @@ package auth
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/godbus/dbus/v5"
 )
+
+// TestSecretServiceAvailable covers the owner-or-activatable probe logic.
+func TestSecretServiceAvailable(t *testing.T) {
+	tests := []struct {
+		name        string
+		hasOwner    bool
+		activatable []string
+		want        bool
+	}{
+		{name: "service currently owned", hasOwner: true, want: true},
+		{name: "service activatable", activatable: []string{"org.freedesktop.DBus", secretServiceName}, want: true},
+		{name: "service absent", activatable: []string{"org.freedesktop.DBus"}, want: false},
+		{name: "no names at all", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := secretServiceAvailable(tt.hasOwner, tt.activatable); got != tt.want {
+				t.Fatalf("secretServiceAvailable(%v, %v) = %v, want %v", tt.hasOwner, tt.activatable, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestIsKeyringBackendUnavailable verifies only missing-service D-Bus errors
+// are treated as an absent backend, not arbitrary keyring failures.
+func TestIsKeyringBackendUnavailable(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "ServiceUnknown value", err: dbus.Error{Name: dbusErrorServiceUnknown}, want: true},
+		{name: "ServiceUnknown pointer", err: &dbus.Error{Name: dbusErrorServiceUnknown}, want: true},
+		{name: "NameHasNoOwner wrapped", err: fmt.Errorf("wrapped: %w", dbus.Error{Name: dbusErrorNameHasNoOwner}), want: true},
+		{name: "other D-Bus error", err: dbus.Error{Name: "org.freedesktop.DBus.Error.Failed"}, want: false},
+		{name: "non-D-Bus error", err: errors.New("keyring locked"), want: false},
+		{name: "nil", err: nil, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isKeyringBackendUnavailable(tt.err); got != tt.want {
+				t.Fatalf("isKeyringBackendUnavailable(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestDeleteCredentialIgnoresUnavailableKeyring ensures a missing Secret
+// Service does not turn logout into a failed command.
+func TestDeleteCredentialIgnoresUnavailableKeyring(t *testing.T) {
+	isolateStoreHome(t)
+	setKeyringAvailable(t, true)
+	seedLocalCredential(t, "local-key")
+
+	oldDelete := keyringDelete
+	keyringDelete = func(string, string) error {
+		return dbus.Error{Name: dbusErrorServiceUnknown}
+	}
+	t.Cleanup(func() { keyringDelete = oldDelete })
+
+	if err := DeleteCredential(CredentialName); err != nil {
+		t.Fatalf("DeleteCredential() = %v, want nil when keyring service is absent", err)
+	}
+	localCredentialMissing(t)
+}
 
 // keyringHelperEnv marks the re-exec'd child process that runs the headless checks.
 const keyringHelperEnv = "AUTH_KEYRING_HELPER_PROCESS"
