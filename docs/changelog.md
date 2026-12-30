@@ -5,7 +5,7 @@ description: Changes to the DevBridge CLI and related services.
 
 # Changelog
 
-## 2026-12-23
+## 2026-12-30
 
 ### Added
 
@@ -16,6 +16,8 @@ description: Changes to the DevBridge CLI and related services.
 
 - `ping` behavior now matches `devtunnel ping`: it keeps probing until interrupted with `Ctrl+C` and exits with code 0 when all probes succeeded; a 4xx/5xx response from the tunneled service is not treated as a connection failure and probing continues; a network-level error exits immediately with code 1. A one-shot mode is no longer offered; scripts and CI can judge connectivity by the exit code (issue #86).
 - The tunnel skill's `db_ping` follows the new `ping` behavior and judges connectivity by the exit code; setting `DB_PING_SECONDS=0` keeps continuous observation.
+- Browser login redirects and API Key management links now use `https://developer.huaweicloud.com/devbridge/redirect` and `https://developer.huaweicloud.com/devbridge?tab=apikey`.
+- Keyring read-fallback diagnostics are now debug-only and appear only with `-v` / `--verbose`, so environments without a system keyring no longer print a warning during normal login.
 
 ### Improvements
 
@@ -23,6 +25,9 @@ description: Changes to the DevBridge CLI and related services.
 - Login supports environments without a browser (headless/container) and guides users to `--api-key` login; login timeouts no longer falsely report "no available browser" (issue #83).
 - Unified rate-limit documentation and error messages; the SDK now gives clearer backoff hints when a connection is rate-limited (issue #48).
 - When the CLI version is too low (error code 40400), the error now includes a one-click upgrade guide (issue #42).
+- `host <tunnel-id> -p` now reconciles the tunnel's port configuration first (creating missing ports, removing extra ones) before hosting in static-port mode, so ports stay consistent with the tunnel.
+- `connect` now recognizes host offline and the `tunnel not found` condition seen during gateway restarts; once the tunnel is confirmed to exist, it reconnects with bounded backoff and restores local port mappings. Added `ErrHostOffline` (Go SDK).
+- `auth login` now validates the API key against a dedicated namespace (NS) domain.
 
 ### Fixes
 
@@ -30,6 +35,10 @@ description: Changes to the DevBridge CLI and related services.
 - Credential storage now retries transient keyring writes, falls back to an owner-only (`0600`) local credential file with a one-time warning, cleans stale fallback credentials after a successful keyring write, and removes both keyring and file credentials on logout.
 - Fixed `connect` sessions possibly closing immediately after being established.
 - Fixed `install.ps1 -Help` continuing the installation flow after printing help (issue #51).
+- Fixed Go SDK: a duplicate-host condition on the Host's first connection was wrongly treated as fatal and stopped reconnection.
+- Fixed Windows terminal detection to use `term/isatty`, fixing confirmation prompts and piped stdin, and correcting system language (LANGID) detection.
+- Fixed CLI: the delete confirmation prompt is now written to stderr so it no longer pollutes a command's standard output.
+- Linux keyring detection now authenticates its D-Bus session connection and verifies `org.freedesktop.secrets` ownership or activatability before issuing calls; environments with a session bus but no Secret Service fall back to the local credential file, so `auth logout` succeeds without crashing.
 
 ## 2026-11-23
 

@@ -48,7 +48,7 @@ printf '%s' "$HW_API_KEY" | devbridge auth login
 
 你可以在 DevBridge 管理页面创建和管理 API Key：
 
-> **API Key 管理页面**：<https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey>
+> **API Key 管理页面**：<https://developer.huaweicloud.com/devbridge?tab=apikey>
 
 在该页面创建新的 API Key 后，将其复制并通过环境变量 `HW_API_KEY` 注入 CLI 即可使用。
 
@@ -72,7 +72,7 @@ devbridge auth login
 printf '%s' "$HW_API_KEY" | devbridge auth login
 ```
 
-可以提前在 [API Key 管理页面](https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey) 创建 API Key，在 CI 中通过受保护的环境变量注入，从而无需交互登录。
+可以提前在 [API Key 管理页面](https://developer.huaweicloud.com/devbridge?tab=apikey) 创建 API Key，在 CI 中通过受保护的环境变量注入，从而无需交互登录。
 
 ## 查看登录状态
 

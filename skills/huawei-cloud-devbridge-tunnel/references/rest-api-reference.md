@@ -21,7 +21,7 @@ X-Api-Key: $HW_API_KEY
 Content-Type: application/json
 ```
 
-Create and manage API Keys at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`. Inject the key from a protected environment variable or secret manager; never embed a literal key in source, logs, or shared config.
+Create and manage API Keys at `https://developer.huaweicloud.com/devbridge?tab=apikey`. Inject the key from a protected environment variable or secret manager; never embed a literal key in source, logs, or shared config.
 
 ## Response Envelope
 

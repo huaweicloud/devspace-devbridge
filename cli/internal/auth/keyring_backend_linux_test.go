@@ -8,16 +8,156 @@ package auth
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/godbus/dbus/v5"
 )
+
+// TestSecretServiceAvailable covers the owner-or-activatable probe logic.
+func TestSecretServiceAvailable(t *testing.T) {
+	tests := []struct {
+		name        string
+		hasOwner    bool
+		activatable []string
+		want        bool
+	}{
+		{name: "service currently owned", hasOwner: true, want: true},
+		{name: "service activatable", activatable: []string{"org.freedesktop.DBus", secretServiceName}, want: true},
+		{name: "service absent", activatable: []string{"org.freedesktop.DBus"}, want: false},
+		{name: "no names at all", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := secretServiceAvailable(tt.hasOwner, tt.activatable); got != tt.want {
+				t.Fatalf("secretServiceAvailable(%v, %v) = %v, want %v", tt.hasOwner, tt.activatable, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestIsKeyringBackendUnavailable verifies only missing-service D-Bus errors
+// are treated as an absent backend, not arbitrary keyring failures.
+func TestIsKeyringBackendUnavailable(t *testing.T) {
+	tests := []struct {
+		name string
+		err  error
+		want bool
+	}{
+		{name: "ServiceUnknown value", err: dbus.Error{Name: dbusErrorServiceUnknown}, want: true},
+		{name: "ServiceUnknown pointer", err: &dbus.Error{Name: dbusErrorServiceUnknown}, want: true},
+		{name: "NameHasNoOwner wrapped", err: fmt.Errorf("wrapped: %w", dbus.Error{Name: dbusErrorNameHasNoOwner}), want: true},
+		{name: "other D-Bus error", err: dbus.Error{Name: "org.freedesktop.DBus.Error.Failed"}, want: false},
+		{name: "non-D-Bus error", err: errors.New("keyring locked"), want: false},
+		{name: "nil", err: nil, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isKeyringBackendUnavailable(tt.err); got != tt.want {
+				t.Fatalf("isKeyringBackendUnavailable(%v) = %v, want %v", tt.err, got, tt.want)
+			}
+		})
+	}
+}
+
+// TestDeleteCredentialIgnoresUnavailableKeyring ensures a missing Secret
+// Service does not turn logout into a failed command.
+func TestDeleteCredentialIgnoresUnavailableKeyring(t *testing.T) {
+	isolateStoreHome(t)
+	setKeyringAvailable(t, true)
+	seedLocalCredential(t, "local-key")
+
+	oldDelete := keyringDelete
+	keyringDelete = func(string, string) error {
+		return dbus.Error{Name: dbusErrorServiceUnknown}
+	}
+	t.Cleanup(func() { keyringDelete = oldDelete })
+
+	if err := DeleteCredential(CredentialName); err != nil {
+		t.Fatalf("DeleteCredential() = %v, want nil when keyring service is absent", err)
+	}
+	localCredentialMissing(t)
+}
 
 // keyringHelperEnv marks the re-exec'd child process that runs the headless checks.
 const keyringHelperEnv = "AUTH_KEYRING_HELPER_PROCESS"
+
+const realBusHelperEnv = "AUTH_KEYRING_REAL_BUS_HELPER"
+
+// TestKeyringProbeWithRealSessionBus guards against using the unauthenticated
+// private session-bus connection for method calls. dbus-run-session provides a
+// real bus; the default session-bus setup in containers often has no secrets
+// service, while desktops may have it activatable.
+func TestKeyringProbeWithRealSessionBus(t *testing.T) {
+	if os.Getenv(realBusHelperEnv) == "1" {
+		runRealSessionBusAssertions(t)
+		return
+	}
+	if _, err := exec.LookPath("dbus-run-session"); err != nil {
+		t.Skip("dbus-run-session not available")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(
+		ctx,
+		"dbus-run-session", "--",
+		os.Args[0], "-test.run=^TestKeyringProbeWithRealSessionBus$", "-test.v",
+	)
+	cmd.Env = append(os.Environ(), realBusHelperEnv+"=1")
+	out, err := cmd.CombinedOutput()
+	if ctx.Err() == context.DeadlineExceeded {
+		t.Fatalf("real session-bus probe did not finish before timeout:\n%s", out)
+	}
+	if err != nil {
+		t.Fatalf("real session-bus probe failed with %v:\n%s", err, out)
+	}
+}
+
+func runRealSessionBusAssertions(t *testing.T) {
+	if os.Getenv("DBUS_SESSION_BUS_ADDRESS") == "" {
+		t.Fatal("dbus-run-session did not set DBUS_SESSION_BUS_ADDRESS")
+	}
+
+	conn, err := dbus.ConnectSessionBus()
+	if err != nil {
+		t.Fatalf("connect session bus: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	obj := conn.Object(dbusServiceName, dbus.ObjectPath(dbusServicePath))
+	var hasOwner bool
+	if err := obj.Call("org.freedesktop.DBus.NameHasOwner", 0, secretServiceName).Store(&hasOwner); err != nil {
+		t.Fatalf("NameHasOwner: %v", err)
+	}
+	var activatable []string
+	if err := obj.Call("org.freedesktop.DBus.ListActivatableNames", 0).Store(&activatable); err != nil {
+		t.Fatalf("ListActivatableNames: %v", err)
+	}
+	want := secretServiceAvailable(hasOwner, activatable)
+	got := keyringBackendUsable()
+	fmt.Printf("REAL_BUS_USABLE=%v\n", got)
+	if got != want {
+		t.Fatalf("keyringBackendUsable() = %v, want %v from live bus state", got, want)
+	}
+	if got {
+		return
+	}
+
+	// Without a Secret Service, logout must clean local credentials and succeed.
+	isolateStoreHome(t)
+	seedLocalCredential(t, "local-key")
+	if err := DeleteCredential(CredentialName); err != nil {
+		t.Fatalf("DeleteCredential() = %v, want nil without a Secret Service", err)
+	}
+	localCredentialMissing(t)
+}
 
 // TestKeyringBackendHeadless checks local fallback without touching D-Bus.
 func TestKeyringBackendHeadless(t *testing.T) {

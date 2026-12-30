@@ -103,7 +103,7 @@ printf '%s' "$HW_API_KEY" | devbridge auth login
 
 **Solution:**
 
-1. Re-create an API Key at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey` (full value shown only at creation; up to 20 per scenario).
+1. Re-create an API Key at `https://developer.huaweicloud.com/devbridge?tab=apikey` (full value shown only at creation; up to 20 per scenario).
 2. Re-inject via environment variable and re-login:
 
 ```bash
@@ -414,7 +414,7 @@ export SSL_CERT_FILE=/path/to/ca-bundle.crt
 
 **Solution:**
 
-1. Re-create an API Key at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
+1. Re-create an API Key at `https://developer.huaweicloud.com/devbridge?tab=apikey`.
 2. Inject and re-login: `export HW_API_KEY="<your-api-key>"` then `devbridge auth login` (the CLI reads the env var, so the key never appears in argv).
 
 ### Problem: `403 Forbidden: token expired`

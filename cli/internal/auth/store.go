@@ -73,6 +73,9 @@ func setKeyringWithRetry(name, blob string) error {
 		if err = keyringSet(name, "Credentials", blob); err == nil {
 			return nil
 		}
+		if isKeyringBackendUnavailable(err) {
+			break
+		}
 		if attempt == keyringSetAttempts {
 			break
 		}
@@ -188,7 +191,7 @@ func loadKeyringCredential(name string) *Credential {
 	blob, err := keyringGet(name, "Credentials")
 	if err != nil {
 		if !errors.Is(err, keyring.ErrNotFound) {
-			slog.Warn("failed to read credential from system keyring; falling back to local file", "err", err)
+			slog.Debug("failed to read credential from system keyring; falling back to local file", "err", err)
 		}
 		return nil
 	}
@@ -226,7 +229,7 @@ func LoadCredential(name string) (*Credential, *UserInfo, error) {
 func DeleteCredential(name string) error {
 	var errs []error
 	if keyringAvailable() {
-		if err := keyringDelete(name, "Credentials"); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		if err := keyringDelete(name, "Credentials"); err != nil && !errors.Is(err, keyring.ErrNotFound) && !isKeyringBackendUnavailable(err) {
 			errs = append(errs, fmt.Errorf("delete credential from keyring: %w", err))
 		}
 	}

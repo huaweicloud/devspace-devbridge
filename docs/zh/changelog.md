@@ -5,7 +5,7 @@ description: DevBridge 命令行工具与服务的变更日志。
 
 # 更新日志
 
-## 2026-12-23
+## 2026-12-30
 
 ### 新增
 
@@ -16,6 +16,8 @@ description: DevBridge 命令行工具与服务的变更日志。
 
 - `ping` 行为对齐 `devtunnel ping`：默认持续探测直到 `Ctrl+C` 中断，全部成功时退出码为 0；业务服务返回的 4xx/5xx 不视为连接失败，继续探测；出现网络层错误时立即退出并返回退出码 1。不再提供一次性探测模式，脚本与 CI 可依据退出码判定连通性（issue #86）。
 - 技能脚本 `db_ping` 适配新的 `ping` 行为，按退出码判断连通性；设置 `DB_PING_SECONDS=0` 可保持持续观测。
+- 浏览器登录跳转与 API Key 管理页面地址改为 `https://developer.huaweicloud.com/devbridge/redirect` 和 `https://developer.huaweicloud.com/devbridge?tab=apikey`。
+- 密钥环读取回退的诊断日志改为 debug 级别，仅在 `-v` / `--verbose` 时输出；没有系统密钥环的环境正常登录不再打印警告。
 
 ### 改进
 
@@ -23,6 +25,9 @@ description: DevBridge 命令行工具与服务的变更日志。
 - 登录流程支持无浏览器环境（headless/容器），会引导改用 `--api-key` 登录；登录超时也不再误报「无可用浏览器」（issue #83）。
 - 统一限流相关文档与错误提示，SDK 连接被限流时给出更明确的退避提示（issue #48）。
 - 当 CLI 版本过低（错误码 40400）时，错误信息中附带一键升级指引（issue #42）。
+- `host <隧道ID> -p` 现在会先同步隧道的端口配置（缺少的创建、多余的删除），再以静态端口模式托管，避免端口与隧道配置不一致。
+- `connect` 现在能识别 Host 离线，以及网关重启期间的 `tunnel not found`：在确认隧道仍存在后进行有界自动重连，并恢复本地端口映射；Go SDK 新增 `ErrHostOffline` 错误。
+- `auth login` 的 API Key 校验切换到独立的 NS 域名。
 
 ### 修复
 
@@ -30,6 +35,10 @@ description: DevBridge 命令行工具与服务的变更日志。
 - 凭据存储现在会重试短暂的 Keyring 写入失败，仍失败时降级到仅本用户可读（`0600`）的本地凭据文件并给出一次性警告；Keyring 写入成功后清理旧降级副本，退出登录时同时清除 Keyring 与本地文件。
 - 修复 `connect` 建立连接后可能立即断开的问题。
 - 修复 `install.ps1 -Help` 打印帮助后仍继续执行安装流程的问题（issue #51）。
+- 修复 Go SDK：Host 首次连接后遇到 duplicate host 会被误判为致命错误、中止重连的问题。
+- 修复 Windows 终端检测：改用 `term/isatty`，修复确认提示与管道 stdin 的交互，并修正系统语言（LANGID）判断。
+- 修复 CLI：删除前确认提示改为输出到 stderr，不再污染命令的标准输出。
+- Linux 密钥环探测现在会先认证 D-Bus session 连接，并在发起请求前确认 `org.freedesktop.secrets` 已拥有或可激活；存在 session bus 但没有 Secret Service 的环境会回退到本地凭据文件，`auth logout` 可正常成功，不再崩溃。
 
 ## 2026-11-23
 

@@ -56,11 +56,12 @@ var logoutCmd = &cobra.Command{
 	Short: i18n.T(i18n.Msg.Auth.LogoutShort),
 	Args:  cobra.NoArgs,
 	RunE: runError(func(cmd *cobra.Command, args []string) error {
-		if err := auth.DeleteCredential(auth.CredentialName); err != nil {
-			return err
-		}
+		credentialErr := auth.DeleteCredential(auth.CredentialName)
 		if err := config.DeleteDefaultTunnel(); err != nil {
 			slog.Warn("failed to delete default tunnel", "err", err)
+		}
+		if credentialErr != nil {
+			return credentialErr
 		}
 		fmt.Println(i18n.T(i18n.Msg.Auth.LogoutSuccess))
 		return nil

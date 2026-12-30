@@ -36,6 +36,23 @@ func TestBrowserSessionAvailable(t *testing.T) {
 	}
 }
 
+func TestLoginPageURLsUseDeveloperPortal(t *testing.T) {
+	old := LoginURL
+	LoginURL = "https://developer.huaweicloud.com"
+	t.Cleanup(func() { LoginURL = old })
+
+	if got := LoginURL + apiKeyPagePath; got != "https://developer.huaweicloud.com/devbridge?tab=apikey" {
+		t.Fatalf("API key page URL = %q", got)
+	}
+	redirect := buildLoginRedirectURL(43210)
+	if !strings.HasPrefix(redirect, "https://developer.huaweicloud.com/devbridge/redirect?") {
+		t.Fatalf("login redirect URL = %q", redirect)
+	}
+	if !strings.Contains(redirect, "origin=devbridge") || !strings.Contains(redirect, "callback=43210") {
+		t.Fatalf("login redirect URL missing expected parameters: %q", redirect)
+	}
+}
+
 func TestAuthHintPlaceholders(t *testing.T) {
 	pageURL := LoginURL + apiKeyPagePath
 	messages := []struct {

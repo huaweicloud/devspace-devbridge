@@ -62,8 +62,8 @@ var (
 
 const (
 	loginOriginParam = "devbridge"
-	loginPageURL     = "%s/space/devbridge/redirect?%s"
-	apiKeyPagePath   = "/space/devbridge?tab=apikey"
+	loginPageURL     = "%s/devbridge/redirect?%s"
+	apiKeyPagePath   = "/devbridge?tab=apikey"
 	envHWAPIKey      = "HW_API_KEY"
 
 	loginSuccessCode = "0000"
@@ -72,8 +72,8 @@ const (
 	maxCallbackBodyBytes = 4096            // login callback body limit
 )
 
-// LoginURL is the Huawei Cloud developer-station page that starts the browser login flow.
-var LoginURL = "https://devstation.ulanqab.huawei.com"
+// LoginURL is the Huawei Cloud developer portal page that starts the browser login flow.
+var LoginURL = "https://developer.huaweicloud.com"
 
 // browserSessionAvailable reports whether a graphical session exists for browser login.
 func browserSessionAvailable(getenv func(string) string, goos string) bool {

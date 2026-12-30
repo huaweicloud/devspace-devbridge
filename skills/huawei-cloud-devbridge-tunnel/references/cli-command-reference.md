@@ -48,7 +48,7 @@ devbridge auth login --api-key <key>
 
 > **Key source priority**: `--api-key` flag > `HW_API_KEY` environment variable > piped stdin (only when stdin is not a terminal).
 
-> **v0.2.x change**: AK/SK login (`--access-key`, `--secret-key`, `--security-token`) has been removed. Use API Key or interactive login. API Keys are managed at `https://devstation.connect.huaweicloud.com/space/devbridge?tab=apikey`.
+> **v0.2.x change**: AK/SK login (`--access-key`, `--secret-key`, `--security-token`) has been removed. Use API Key or interactive login. API Keys are managed at `https://developer.huaweicloud.com/devbridge?tab=apikey`.
 
 > **Headless / container environments**: when `devbridge auth login` detects no graphical session (or the login callback times out), it gives guidance to use an API Key via `HW_API_KEY` or stdin instead.
 
