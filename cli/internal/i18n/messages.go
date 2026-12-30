@@ -20,6 +20,7 @@ type Messages struct {
 // ConnectMessages holds the host/connect command strings.
 type ConnectMessages struct {
 	HostShort             Message
+	HostLong              Message
 	ConnectShort          Message
 	FlagPorts             Message
 	FlagDescription       Message

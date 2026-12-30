@@ -114,6 +114,8 @@ The current CLI doesn't support changing an existing port's protocol. Port comma
 
 Host is a long-running foreground command. `-d` and `-e` apply to the new tunnel only when Host creates one at the same time.
 
+Host forwards the visitor's `Host` unchanged and lets the gateway inject `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Proto`, `X-Forwarded-Host`, and `X-Forwarded-Port`; `devbridge host --help` summarizes the same set. See [Request headers forwarded to the local service](../guide/host.md#request-headers-forwarded-to-the-local-service).
+
 ### Host flags
 
 | Flag                  | Description                                                                                                                                                                                       |
