@@ -197,7 +197,7 @@ func TestLoadCredentialFallsBackOnKeyringError(t *testing.T) {
 	}
 }
 
-func TestLoadCredentialLogsWarningOnKeyringError(t *testing.T) {
+func TestLoadCredentialLogsDebugOnKeyringError(t *testing.T) {
 	isolateStoreHome(t)
 	setKeyringAvailable(t, true)
 	keyring.MockInitWithError(errors.New("keyring locked"))
@@ -205,14 +205,24 @@ func TestLoadCredentialLogsWarningOnKeyringError(t *testing.T) {
 
 	var logs bytes.Buffer
 	oldLogger := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
 	t.Cleanup(func() { slog.SetDefault(oldLogger) })
 
+	// Default logging must stay quiet; the fallback diagnostic is debug-only.
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	if _, _, err := LoadCredential(CredentialName); err != nil {
+		t.Fatalf("LoadCredential: %v", err)
+	}
+	if got := logs.String(); got != "" {
+		t.Fatalf("warning log = %q, want no output at default level", got)
+	}
+
+	logs.Reset()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	if _, _, err := LoadCredential(CredentialName); err != nil {
 		t.Fatalf("LoadCredential: %v", err)
 	}
 	if got := logs.String(); !strings.Contains(got, "falling back to local file") {
-		t.Fatalf("warning log = %q, want keyring fallback warning", got)
+		t.Fatalf("debug log = %q, want keyring fallback diagnostic", got)
 	}
 }
 

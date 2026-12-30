@@ -188,7 +188,7 @@ func loadKeyringCredential(name string) *Credential {
 	blob, err := keyringGet(name, "Credentials")
 	if err != nil {
 		if !errors.Is(err, keyring.ErrNotFound) {
-			slog.Warn("failed to read credential from system keyring; falling back to local file", "err", err)
+			slog.Debug("failed to read credential from system keyring; falling back to local file", "err", err)
 		}
 		return nil
 	}

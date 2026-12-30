@@ -17,6 +17,7 @@ description: Changes to the DevBridge CLI and related services.
 - `ping` behavior now matches `devtunnel ping`: it keeps probing until interrupted with `Ctrl+C` and exits with code 0 when all probes succeeded; a 4xx/5xx response from the tunneled service is not treated as a connection failure and probing continues; a network-level error exits immediately with code 1. A one-shot mode is no longer offered; scripts and CI can judge connectivity by the exit code (issue #86).
 - The tunnel skill's `db_ping` follows the new `ping` behavior and judges connectivity by the exit code; setting `DB_PING_SECONDS=0` keeps continuous observation.
 - Browser login redirects and API Key management links now use `https://developer.huaweicloud.com/devbridge/redirect` and `https://developer.huaweicloud.com/devbridge?tab=apikey`.
+- Keyring read-fallback diagnostics are now debug-only and appear only with `-v` / `--verbose`, so environments without a system keyring no longer print a warning during normal login.
 
 ### Improvements
 
